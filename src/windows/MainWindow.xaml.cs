@@ -1,12 +1,11 @@
 ﻿using System.Diagnostics;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Input;
 using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
 
 using LiveCaptionsTranslator.utils;
-using LiveCaptionsTranslator.Utils;
-using Button = Wpf.Ui.Controls.Button;
 
 namespace LiveCaptionsTranslator
 {
@@ -14,6 +13,8 @@ namespace LiveCaptionsTranslator
     {
         public OverlayWindow? OverlayWindow { get; set; } = null;
         public bool IsAutoHeight { get; set; } = true;
+
+        private readonly GlobalHotkeys hotkeys;
 
         public MainWindow()
         {
@@ -25,25 +26,39 @@ namespace LiveCaptionsTranslator
                 SystemThemeWatcher.Watch(this, WindowBackdropType.Mica, true);
                 RootNavigation.Navigate(typeof(CaptionPage));
                 IsAutoHeight = true;
+                hotkeys.SetEnabled(Translator.Setting.GlobalHotkeys);
+                ShowTrayIcon(Translator.Setting.MinimizeToTray);
+                if (Translator.Setting.OverlayWindow.IsOpen)
+                    ShowOverlay(true);
                 CheckForFirstUse();
                 CheckForUpdates();
             };
 
             double screenWidth = SystemParameters.PrimaryScreenWidth;
             double screenHeight = SystemParameters.PrimaryScreenHeight;
-
-            var windowState = WindowHandler.LoadState(this, Translator.Setting);
-            if (windowState.Left <= 0 || windowState.Left >= screenWidth ||
-                windowState.Top <= 0 || windowState.Top >= screenHeight)
-            {
-                WindowHandler.RestoreState(this, new Rect(
-                    (screenWidth - 775) / 2, screenHeight * 3 / 4 - 167, 775, 167));
-            }
-            else
-                WindowHandler.RestoreState(this, windowState);
+            WindowHandler.RestoreState(this, Translator.Setting, new Rect(
+                (screenWidth - 775) / 2, screenHeight * 3 / 4 - 167, 775, 167));
 
             ToggleTopmost(Translator.Setting.MainWindow.Topmost);
             ShowLogCard(Translator.Setting.MainWindow.CaptionLogEnabled);
+
+            hotkeys = new GlobalHotkeys(this,
+                (Key.F9, () => ShowOverlay(OverlayWindow == null)),
+                (Key.F10, () => OverlayWindow?.SetClickThrough(!OverlayWindow.IsClickThrough)),
+                (Key.F11, () => SetLogOnly(!Translator.LogOnlyFlag)),
+                (Key.F12, SentenceBreaker.RequestBreak));
+            Translator.Setting.PropertyChanged += (s, e) =>
+            {
+                if (e.PropertyName == nameof(models.Setting.GlobalHotkeys))
+                    hotkeys.SetEnabled(Translator.Setting.GlobalHotkeys);
+                if (e.PropertyName == nameof(models.Setting.MinimizeToTray))
+                    ShowTrayIcon(Translator.Setting.MinimizeToTray);
+            };
+            StateChanged += (s, e) =>
+            {
+                if (WindowState == WindowState.Minimized && Translator.Setting.MinimizeToTray)
+                    Hide();
+            };
         }
 
         private void SentenceBreakButton_Click(object sender, RoutedEventArgs e)
@@ -59,72 +74,96 @@ namespace LiveCaptionsTranslator
 
         private void OverlayModeButton_Click(object sender, RoutedEventArgs e)
         {
-            var button = sender as Button;
-            var symbolIcon = button?.Icon as SymbolIcon;
+            ShowOverlay(OverlayWindow == null);
+        }
 
-            if (OverlayWindow == null)
+        private void ShowOverlay(bool enabled)
+        {
+            if (enabled == (OverlayWindow != null))
+                return;
+
+            if (OverlayModeButton.Icon is SymbolIcon symbolIcon)
             {
-                symbolIcon.Symbol = SymbolRegular.ClosedCaption24;
-                symbolIcon.Filled = true;
+                symbolIcon.Symbol = enabled ? SymbolRegular.ClosedCaption24 : SymbolRegular.ClosedCaptionOff24;
+                symbolIcon.Filled = enabled;
+            }
+            Translator.Setting.OverlayWindow.IsOpen = enabled;
 
-                OverlayWindow = new OverlayWindow();
-                OverlayWindow.SizeChanged +=
-                    (s, e) => WindowHandler.SaveState(OverlayWindow, Translator.Setting);
-                OverlayWindow.LocationChanged +=
-                    (s, e) => WindowHandler.SaveState(OverlayWindow, Translator.Setting);
-
+            if (enabled)
+            {
+                var overlayWindow = new OverlayWindow();
                 double screenWidth = SystemParameters.PrimaryScreenWidth;
                 double screenHeight = SystemParameters.PrimaryScreenHeight;
+                WindowHandler.RestoreState(overlayWindow, Translator.Setting, new Rect(
+                    (screenWidth - 650) / 2, screenHeight * 5 / 6 - 135, 650, 135));
 
-                var windowState = WindowHandler.LoadState(OverlayWindow, Translator.Setting);
-                if (windowState.Left <= 0 || windowState.Left >= screenWidth ||
-                    windowState.Top <= 0 || windowState.Top >= screenHeight)
-                {
-                    WindowHandler.RestoreState(OverlayWindow, new Rect(
-                        (screenWidth - 650) / 2, screenHeight * 5 / 6 - 135, 650, 135));
-                }
-                else
-                    WindowHandler.RestoreState(OverlayWindow, windowState);
-
-                OverlayWindow.Show();
+                overlayWindow.SizeChanged += (s, e) => WindowHandler.SaveState(overlayWindow, Translator.Setting);
+                overlayWindow.LocationChanged += (s, e) => WindowHandler.SaveState(overlayWindow, Translator.Setting);
+                OverlayWindow = overlayWindow;
+                overlayWindow.Show();
             }
             else
             {
-                symbolIcon.Symbol = SymbolRegular.ClosedCaptionOff24;
-                symbolIcon.Filled = false;
-
-                switch (OverlayWindow.OnlyMode)
-                {
-                    case CaptionVisible.TranslationOnly:
-                        OverlayWindow.OnlyMode = CaptionVisible.SubtitleOnly;
-                        OverlayWindow.OnlyMode = CaptionVisible.Both;
-                        break;
-                    case CaptionVisible.SubtitleOnly:
-                        OverlayWindow.OnlyMode = CaptionVisible.Both;
-                        break;
-                }
-
-                OverlayWindow.Close();
+                OverlayWindow?.Close();
                 OverlayWindow = null;
             }
         }
 
         private void LogOnlyButton_Click(object sender, RoutedEventArgs e)
         {
-            var button = sender as Button;
-            var symbolIcon = button?.Icon as SymbolIcon;
+            SetLogOnly(!Translator.LogOnlyFlag);
+        }
 
-            if (Translator.LogOnlyFlag)
-            {
-                Translator.SetLogOnly(false);
-                symbolIcon.Filled = false;
-            }
-            else
-            {
-                Translator.SetLogOnly(true);
-                symbolIcon.Filled = true;
-            }
+        private void SetLogOnly(bool enabled)
+        {
+            Translator.SetLogOnly(enabled);
+            if (LogOnlyButton.Icon is SymbolIcon symbolIcon)
+                symbolIcon.Filled = enabled;
+        }
 
+        private void ShowTrayIcon(bool enabled)
+        {
+            if (enabled && !TrayIcon.IsRegistered)
+                TrayIcon.Register();
+            else if (!enabled && TrayIcon.IsRegistered)
+            {
+                TrayIcon.Unregister();
+                RestoreFromTray();
+            }
+        }
+
+        private void TrayIcon_LeftClick(object sender, RoutedEventArgs e)
+        {
+            RestoreFromTray();
+        }
+
+        private void TrayShowMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            RestoreFromTray();
+        }
+
+        private void TrayOverlayMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            ShowOverlay(OverlayWindow == null);
+        }
+
+        private void TrayPauseMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            SetLogOnly(!Translator.LogOnlyFlag);
+        }
+
+        private void TrayExitMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            Close();
+        }
+
+        private void RestoreFromTray()
+        {
+            if (IsVisible)
+                return;
+            Show();
+            WindowState = WindowState.Normal;
+            Activate();
         }
 
         private void CaptionLogButton_Click(object sender, RoutedEventArgs e)
@@ -148,9 +187,8 @@ namespace LiveCaptionsTranslator
 
         public void ToggleTopmost(bool enabled)
         {
-            var button = TopmostButton as Button;
-            var symbolIcon = button?.Icon as SymbolIcon;
-            symbolIcon.Filled = enabled;
+            if (TopmostButton.Icon is SymbolIcon symbolIcon)
+                symbolIcon.Filled = enabled;
             this.Topmost = enabled;
             Translator.Setting.MainWindow.Topmost = enabled;
         }
@@ -191,11 +229,11 @@ namespace LiveCaptionsTranslator
                 return;
             }
 
-            var currentVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString();
+            var currentVersion = Assembly.GetExecutingAssembly().GetName().Version;
             var ignoredVersion = Translator.Setting.IgnoredUpdateVersion;
             if (!string.IsNullOrEmpty(ignoredVersion) && ignoredVersion == latestVersion)
                 return;
-            if (!string.IsNullOrEmpty(latestVersion) && latestVersion != currentVersion)
+            if (UpdateUtil.IsNewer(latestVersion, currentVersion))
             {
                 var dialog = new Wpf.Ui.Controls.MessageBox
                 {

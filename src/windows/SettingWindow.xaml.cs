@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -7,6 +8,7 @@ using Wpf.Ui.Controls;
 
 using LiveCaptionsTranslator.apis;
 using LiveCaptionsTranslator.models;
+using LiveCaptionsTranslator.utils;
 using Button = Wpf.Ui.Controls.Button;
 using TextBlock = Wpf.Ui.Controls.TextBlock;
 using ComboBox = System.Windows.Controls.ComboBox;
@@ -22,13 +24,14 @@ namespace LiveCaptionsTranslator
         {
             InitializeComponent();
             ApplicationThemeManager.ApplySystemTheme();
+            AlignmentBox.ItemsSource = Enum.GetValues<Utils.TextAlignment>();
             DataContext = Translator.Setting;
 
             Loaded += (sender, args) =>
             {
                 SystemThemeWatcher.Watch(this, WindowBackdropType.Mica, true);
                 Initialize();
-                SelectButton(PromptButton);
+                SelectButton(TranslationButton);
             };
         }
 
@@ -36,8 +39,10 @@ namespace LiveCaptionsTranslator
         {
             sectionReferences = new Dictionary<string, FrameworkElement>
             {
-                { "General", ContentPanel },
-                { "Prompt", PromptSection }
+                { "Translation", TranslationSection },
+                { "Prompt", PromptSection },
+                { "Glossary", GlossarySection },
+                { "Window", WindowSection }
             };
 
             foreach (var apiName in TranslateAPI.TRANSLATE_FUNCTIONS.Keys.Where(apiName =>
@@ -114,6 +119,41 @@ namespace LiveCaptionsTranslator
                 if (sectionReferences.TryGetValue(targetSection, out FrameworkElement element))
                     element.BringIntoView();
             }
+        }
+
+        private void AddStreamTermsButton_Click(object sender, RoutedEventArgs e)
+        {
+            Translator.Setting.Glossary = Glossary.Merge(GlossaryTextBox.Text, Glossary.JAPANESE_STREAM_TERMS);
+        }
+
+        private async void TestButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button { Tag: string apiName } button)
+                return;
+
+            string text = Translator.Setting.TargetLanguage.StartsWith("ja")
+                ? "Hello everyone, welcome to the stream."
+                : "皆さんこんにちは、配信へようこそ。";
+            button.IsEnabled = false;
+            string result;
+            var watch = Stopwatch.StartNew();
+            try
+            {
+                result = await TranslateAPI.TRANSLATE_FUNCTIONS[apiName](text, CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                result = $"[ERROR] Translation Failed: {ex.Message}";
+            }
+            finally
+            {
+                button.IsEnabled = true;
+            }
+
+            bool isError = result.StartsWith("[ERROR]");
+            System.Windows.MessageBox.Show(this, $"{text}\n\n{result}\n\n{watch.ElapsedMilliseconds} ms", $"Test {apiName}",
+                System.Windows.MessageBoxButton.OK,
+                isError ? System.Windows.MessageBoxImage.Error : System.Windows.MessageBoxImage.Information);
         }
 
         private void OpenAIAPIUrlInfo_MouseEnter(object sender, MouseEventArgs e)

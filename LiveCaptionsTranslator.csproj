@@ -23,11 +23,18 @@
 	</PropertyGroup>
 
 	<ItemGroup>
+		<Compile Remove="tests\**" />
+		<EmbeddedResource Remove="tests\**" />
+		<None Remove="tests\**" />
+		<Page Remove="tests\**" />
+	</ItemGroup>
+
+	<ItemGroup>
 		<ApplicationDefinition Include="src\App.xaml">
 			<Generator>MSBuild:Compile</Generator>
 			<SubType>Designer</SubType>
 		</ApplicationDefinition>
-		<Content Include="src\LiveCaptions-Translator.ico" />
+		<Resource Include="src\LiveCaptions-Translator.ico" />
 		
 		<PackageReference Include="Interop.UIAutomationClient" Version="10.19041.0" />
 		
@@ -36,6 +43,7 @@
 		<PackageReference Include="System.Net.Http" Version="4.3.4" />
 		<PackageReference Include="System.Text.Json" Version="8.0.5" />
 		<PackageReference Include="WPF-UI" Version="4.0.1" />
+		<PackageReference Include="WPF-UI.Tray" Version="4.0.1" />
 	</ItemGroup>
 
 	<ItemGroup>

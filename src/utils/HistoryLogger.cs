@@ -12,7 +12,7 @@ namespace LiveCaptionsTranslator.utils
     {
         public static readonly string CONNECTION_STRING = new SqliteConnectionStringBuilder
         {
-            DataSource = Path.Combine(AppContext.BaseDirectory, "translation_history.db")
+            DataSource = AppPaths.Combine("translation_history.db")
         }.ToString();
 
         private static SqliteConnection _sharedConnection;
@@ -222,7 +222,7 @@ namespace LiveCaptionsTranslator.utils
             string selectQuery = @"
                 SELECT Timestamp, SourceText, TranslatedText, TargetLanguage, ApiUsed
                 FROM TranslationHistory
-                ORDER BY Timestamp DESC";
+                ORDER BY Id";
 
             using (var command = new SqliteCommand(selectQuery, GetConnection()))
             using (var reader = await command.ExecuteReaderAsync(token))
@@ -246,6 +246,30 @@ namespace LiveCaptionsTranslator.utils
             using var writer = new StreamWriter(filePath, false, new UTF8Encoding(true));
             using var csvWriter = new CsvWriter(writer, CultureInfo.InvariantCulture);
             await csvWriter.WriteRecordsAsync(history, token);
+        }
+
+        public static async Task ExportToSRT(string filePath, CancellationToken token = default)
+        {
+            var entries = new List<(DateTime time, string text)>();
+            string selectQuery = @"
+                SELECT Timestamp, TranslatedText
+                FROM TranslationHistory
+                WHERE ApiUsed <> 'LogOnly' AND TranslatedText NOT LIKE '[ERROR]%' AND TranslatedText NOT LIKE '[WARNING]%'
+                ORDER BY Id";
+
+            using (var command = new SqliteCommand(selectQuery, GetConnection()))
+            using (var reader = await command.ExecuteReaderAsync(token))
+            {
+                while (await reader.ReadAsync(token))
+                {
+                    long unixTime = (long)Convert.ToDouble(reader.GetString(0), CultureInfo.InvariantCulture);
+                    string text = RegexPatterns.NoticePrefix().Replace(reader.GetString(1), string.Empty);
+                    entries.Add((DateTimeOffset.FromUnixTimeSeconds(unixTime).UtcDateTime, text));
+                }
+            }
+
+            await File.WriteAllTextAsync(filePath, SubtitleExport.ToSrt(SubtitleExport.LastSession(entries)),
+                new UTF8Encoding(true), token);
         }
 
         // DEPRECATED

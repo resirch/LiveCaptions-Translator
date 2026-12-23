@@ -99,7 +99,7 @@ This is a lightweight tool that seamlessly integrates translation APIs with Wind
 
 Windows' built-in LiveCaptions is easy to use, uses few resources, and has extremely high recognition accuracy. If empowering it with the awesome translation capabilities of LLMs, you will get... possibly the best real-time translator available to date!
 
-**🚀 Quick Start:** Download the original program from [Releases](https://github.com/SakiRinn/LiveCaptions-Translator/releases) and start with a single click! (For this fork, see [Build and test](#about-this-fork).)
+**🚀 Quick Start:** Download `LiveCaptionsTranslator-win-x64.exe` from the [releases of this fork](https://github.com/resirch/LiveCaptions-Translator/releases/latest) and start with a single click! (The original program is in the [releases of SakiRinn](https://github.com/SakiRinn/LiveCaptions-Translator/releases).)
 
 <div align="center">
   <img src="images/preview.png" alt="Preview of LiveCaptions Translator" width="90%" />

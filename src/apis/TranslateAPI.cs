@@ -40,16 +40,24 @@ namespace LiveCaptionsTranslator.apis
             "Google", "Google2"
         };
 
-        public static Func<string, CancellationToken, Task<string>> TranslateFunction =>
-            TRANSLATE_FUNCTIONS[Translator.Setting.ApiName];
-        public static bool IsLLMBased => LLM_BASED_APIS.Contains(Translator.Setting.ApiName);
-        public static string Prompt => Translator.Setting.Prompt;
+        public static readonly List<string> LOCAL_APIS = new()
+        {
+            "Ollama", "LMStudio"
+        };
+
+        public static bool IsLLMBased => IsLLM(Translator.Setting.ApiName);
+        // A model on this PC answers one request after another, so more at once would only wait there.
+        public static int MaxParallel => LOCAL_APIS.Contains(Translator.Setting.ApiName) ? 1 : 3;
+        public static TimeSpan RequestTimeout => TimeSpan.FromSeconds(Translator.Setting.RequestTimeout);
 
         private static readonly HttpClient client = new HttpClient()
         {
-            Timeout = TimeSpan.FromSeconds(8)
+            // Every request has its own timeout, see `SendAsync`.
+            Timeout = Timeout.InfiniteTimeSpan
         };
         private static int openai_fallback_index = 0;
+
+        public static bool IsLLM(string apiName) => LLM_BASED_APIS.Contains(apiName);
 
         // Builds a new request each time instead of changing client.DefaultRequestHeaders, which is shared by all
         // concurrent requests: one translation clearing the headers while another is being sent caused random 401s.
@@ -59,295 +67,112 @@ namespace LiveCaptionsTranslator.apis
             var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = content };
             if (!string.IsNullOrEmpty(authorization))
                 request.Headers.TryAddWithoutValidation("Authorization", authorization);
-            return client.SendAsync(request, token);
+            return SendAsync(request, token);
         }
 
-        public static async Task<string> OpenAI(string text, CancellationToken token = default)
+        private static async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
-            var config = Translator.Setting["OpenAI"] as OpenAIConfig;
-            string language = OpenAIConfig.SupportedLanguages.TryGetValue(
-                Translator.Setting.TargetLanguage, out var langValue) ? langValue : Translator.Setting.TargetLanguage;
-
-            var messages = new List<BaseLLMConfig.Message>
-            {
-                new BaseLLMConfig.Message { role = "system", content = string.Format(Prompt, language) },
-                new BaseLLMConfig.Message { role = "user", content = $"🔤 {text} 🔤" }
-            };
-
-            if (Translator.Setting.ContextAware)
-            {
-                foreach (var entry in Translator.Caption.AwareContexts)
-                {
-                    string translatedText = entry.TranslatedText;
-                    if (translatedText.Contains("[ERROR]") || translatedText.Contains("[WARNING]"))
-                        continue;
-                    translatedText = RegexPatterns.NoticePrefix().Replace(translatedText, "");
-
-                    messages.InsertRange(1, [
-                        new BaseLLMConfig.Message { role = "user", content = $"🔤 {entry.SourceText} 🔤" },
-                        new BaseLLMConfig.Message { role = "assistant", content = $"{translatedText}" }
-                    ]);
-                }
-            }
-
-            HttpResponseMessage response;
-            try
-            {
-                while (true)
-                {
-                    var requestData = LLMRequestDataFactory.Create(openai_fallback_index,
-                        config.ModelName, messages, config.Temperature);
-                    string jsonContent = JsonSerializer.Serialize(requestData, requestData.GetType());
-                    var content = new StringContent(jsonContent, Encoding.UTF8, "application/json");
-
-                    response = await PostAsync(TextUtil.NormalizeUrl(config.ApiUrl), content,
-                        $"Bearer {config.ApiKey}", token);
-                    if (response.StatusCode != HttpStatusCode.BadRequest &&
-                        response.StatusCode != HttpStatusCode.UnprocessableEntity)
-                        break;
-                    Thread.Sleep(15);
-
-                    openai_fallback_index++;
-                    if (openai_fallback_index >= LLMRequestDataFactory.FallbackCount)
-                    {
-                        openai_fallback_index = 0;
-                        break;
-                    }
-                }
-            }
-            catch (OperationCanceledException ex)
-            {
-                if (ex.Message.StartsWith("The request"))
-                    return $"[ERROR] Translation Failed: The request was canceled due to timeout (> 8 seconds), " +
-                           $"please use a faster API or check network connection.";
-                throw;
-            }
-            catch (Exception ex)
-            {
-                return $"[ERROR] Translation Failed: {ex.Message}";
-            }
-
-            if (response.IsSuccessStatusCode)
-            {
-                string responseString = await response.Content.ReadAsStringAsync();
-                var responseObj = JsonSerializer.Deserialize<OpenAIConfig.Response>(responseString);
-                var output = responseObj.choices[0].message.content;
-                return RegexPatterns.ModelThinking().Replace(output, "");
-            }
-            else
-                return $"[ERROR] Translation Failed: HTTP Error - {response.StatusCode}";
+            using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeoutSource.CancelAfter(RequestTimeout);
+            return await client.SendAsync(request, timeoutSource.Token);
         }
 
-        public static async Task<string> Ollama(string text, CancellationToken token = default)
+        /// <summary>
+        /// The prompt of the selected config, or the shared one if it has none.
+        /// </summary>
+        public static string GetPrompt(string apiName)
         {
-            var config = Translator.Setting["Ollama"] as OllamaConfig;
-            string language = OllamaConfig.SupportedLanguages.TryGetValue(
-                Translator.Setting.TargetLanguage, out var langValue) ? langValue : Translator.Setting.TargetLanguage;
-            string apiUrl = TextUtil.NormalizeUrl(config.ApiUrl + "/api/chat");
+            string? prompt = (Translator.Setting[apiName] as BaseLLMConfig)?.Prompt;
+            return string.IsNullOrWhiteSpace(prompt) ? Translator.Setting.Prompt : prompt;
+        }
 
-            var messages = new List<BaseLLMConfig.Message>
+        /// <param name="onProgress">Gets the text so far while the model is writing it.</param>
+        /// <returns>The translation, or a message that starts with "[ERROR]".</returns>
+        public static async Task<string> TranslateWithLLM(string apiName, PromptRequest prompt,
+            Action<string>? onProgress, CancellationToken token)
+        {
+            var messages = PromptBuilder.BuildMessages(prompt);
+            var reply = Translator.Setting[apiName] switch
             {
-                new BaseLLMConfig.Message { role = "system", content = string.Format(Prompt, language) },
-                new BaseLLMConfig.Message { role = "user", content = $"🔤 {text} 🔤" }
+                OpenAIConfig config => await SendToOpenAI(config, messages, onProgress, token),
+                OpenRouterConfig config => await LLMClient.SendAsync(
+                    "https://openrouter.ai/api/v1/chat/completions", $"Bearer {config.ApiKey}",
+                    LLMRequestDataFactory.Create("OpenRouter", config.ModelName, messages, config.Temperature),
+                    RequestTimeout, onProgress, token),
+                OllamaConfig config => await SendToOllama(config, messages, onProgress, token),
+                LMStudioConfig config => await SendToLMStudio(config, prompt, token),
+                _ => new LLMClient.Reply(string.Empty, $"{apiName} is not a language model.")
             };
+            return reply.Error == null ? reply.Text : $"[ERROR] Translation Failed: {reply.Error}";
+        }
 
-            if (Translator.Setting.ContextAware)
+        private static Task<string> TranslateWithLLM(string apiName, string text, CancellationToken token)
+        {
+            string language = LanguageNames.ForPrompt(Translator.Setting.TargetLanguage);
+            return TranslateWithLLM(apiName, new PromptRequest(GetPrompt(apiName), language, text), null, token);
+        }
+
+        public static Task<string> OpenAI(string text, CancellationToken token = default) =>
+            TranslateWithLLM("OpenAI", text, token);
+
+        public static Task<string> OpenRouter(string text, CancellationToken token = default) =>
+            TranslateWithLLM("OpenRouter", text, token);
+
+        public static Task<string> Ollama(string text, CancellationToken token = default) =>
+            TranslateWithLLM("Ollama", text, token);
+
+        public static Task<string> LMStudio(string text, CancellationToken token = default) =>
+            TranslateWithLLM("LMStudio", text, token);
+
+        // Platforms differ in how thinking is turned off, and some reject what they do not know.
+        // The first request they accept is kept for the next sentences.
+        private static async Task<LLMClient.Reply> SendToOpenAI(OpenAIConfig config,
+            List<BaseLLMConfig.Message> messages, Action<string>? onProgress, CancellationToken token)
+        {
+            int firstIndex = openai_fallback_index;
+            LLMClient.Reply? firstReply = null;
+            for (int i = 0; i < LLMRequestDataFactory.FallbackCount; i++)
             {
-                foreach (var entry in Translator.Caption.AwareContexts)
+                int index = (firstIndex + i) % LLMRequestDataFactory.FallbackCount;
+                var requestData = LLMRequestDataFactory.Create(index, config.ModelName, messages, config.Temperature);
+                var reply = await LLMClient.SendAsync(TextUtil.NormalizeUrl(config.ApiUrl),
+                    $"Bearer {config.ApiKey}", requestData, RequestTimeout, onProgress, token);
+                if (reply.Status is not (HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity))
                 {
-                    string translatedText = entry.TranslatedText;
-                    if (translatedText.Contains("[ERROR]") || translatedText.Contains("[WARNING]"))
-                        continue;
-                    translatedText = RegexPatterns.NoticePrefix().Replace(translatedText, "");
-
-                    messages.InsertRange(1, [
-                        new BaseLLMConfig.Message { role = "user", content = $"🔤 {entry.SourceText} 🔤" },
-                        new BaseLLMConfig.Message { role = "assistant", content = $"{translatedText}" }
-                    ]);
+                    openai_fallback_index = index;
+                    return reply;
                 }
+                firstReply ??= reply;
             }
+            openai_fallback_index = 0;
+            return firstReply!;
+        }
 
+        private static Task<LLMClient.Reply> SendToOllama(OllamaConfig config,
+            List<BaseLLMConfig.Message> messages, Action<string>? onProgress, CancellationToken token)
+        {
             var requestData = LLMRequestDataFactory.Create("Ollama", config.ModelName, messages, config.Temperature);
             requestData.keep_alive = config.keep_alive;
-            string jsonContent = JsonSerializer.Serialize(requestData, requestData.GetType());
-            var content = new StringContent(jsonContent, Encoding.UTF8, "application/json");
-
-            HttpResponseMessage response;
-            try
-            {
-                response = await PostAsync(apiUrl, content, null, token);
-            }
-            catch (OperationCanceledException ex)
-            {
-                if (ex.Message.StartsWith("The request"))
-                    return $"[ERROR] Translation Failed: The request was canceled due to timeout (> 8 seconds), " +
-                           $"please use a faster API or check network connection.";
-                throw;
-            }
-            catch (Exception ex)
-            {
-                return $"[ERROR] Translation Failed: {ex.Message}";
-            }
-
-            if (response.IsSuccessStatusCode)
-            {
-                string responseString = await response.Content.ReadAsStringAsync();
-                var responseObj = JsonSerializer.Deserialize<OllamaConfig.Response>(responseString);
-                var output = responseObj.message.content;
-                return RegexPatterns.ModelThinking().Replace(output, "");
-            }
-            else
-                return $"[ERROR] Translation Failed: HTTP Error - {response.StatusCode}";
+            return LLMClient.SendAsync(TextUtil.NormalizeUrl(config.ApiUrl + "/api/chat"), null, requestData,
+                RequestTimeout, onProgress, token);
         }
 
-        public static async Task<string> LMStudio(string text, CancellationToken token = default)
+        private static Task<LLMClient.Reply> SendToLMStudio(LMStudioConfig config,
+            PromptRequest prompt, CancellationToken token)
         {
-            var config = Translator.Setting["LMStudio"] as LMStudioConfig;
-            string language = LMStudioConfig.SupportedLanguages.TryGetValue(
-                Translator.Setting.TargetLanguage, out var langValue) ? langValue : Translator.Setting.TargetLanguage;
-            string apiUrl = TextUtil.NormalizeUrl(config.ApiUrl) + "/chat";
-
-            string systemPrompt = string.Format(Prompt, language);
-
-            // Build input with optional context
-            string input = $"🔤 {text} 🔤";
-            if (Translator.Setting.ContextAware)
-            {
-                var contextLines = new List<string>();
-                foreach (var entry in Translator.Caption.AwareContexts)
-                {
-                    string translatedText = entry.TranslatedText;
-                    if (translatedText.Contains("[ERROR]") || translatedText.Contains("[WARNING]"))
-                        continue;
-                    translatedText = RegexPatterns.NoticePrefix().Replace(translatedText, "");
-                    contextLines.Add($"🔤 {entry.SourceText} 🔤 → {translatedText}");
-                }
-                if (contextLines.Count > 0)
-                    input = string.Join("\n", contextLines) + "\n" + input;
-            }
-
+            // This API takes one text instead of a list of messages.
+            var lines = prompt.Contexts
+                .Select(context => $"{PromptBuilder.Enclose(context.source)} → {context.translation}")
+                .Append(PromptBuilder.Enclose(prompt.Text));
             var requestData = new
             {
                 model = config.ModelName,
-                system_prompt = systemPrompt,
-                input = input,
+                system_prompt = PromptBuilder.BuildSystemPrompt(prompt),
+                input = string.Join("\n", lines),
                 temperature = config.Temperature
             };
-
-            string jsonContent = JsonSerializer.Serialize(requestData);
-            var content = new StringContent(jsonContent, Encoding.UTF8, "application/json");
-
-            HttpResponseMessage response;
-            try
-            {
-                response = await PostAsync(apiUrl, content, null, token);
-            }
-            catch (OperationCanceledException ex)
-            {
-                if (ex.Message.StartsWith("The request"))
-                    return $"[ERROR] Translation Failed: The request was canceled due to timeout (> 8 seconds), " +
-                           $"please use a faster API or check network connection.";
-                throw;
-            }
-            catch (Exception ex)
-            {
-                return $"[ERROR] Translation Failed: {ex.Message}";
-            }
-
-            if (response.IsSuccessStatusCode)
-            {
-                string responseString = await response.Content.ReadAsStringAsync();
-                using var doc = JsonDocument.Parse(responseString);
-                var root = doc.RootElement;
-
-                // LMStudio native /api/v1/chat response:
-                // { "output": [ { "type": "message", "content": "..." }, ... ] }
-                if (root.TryGetProperty("output", out var outputArray) &&
-                    outputArray.ValueKind == JsonValueKind.Array)
-                {
-                    foreach (var item in outputArray.EnumerateArray())
-                    {
-                        if (item.TryGetProperty("type", out var typeProp) &&
-                            typeProp.GetString() == "message" &&
-                            item.TryGetProperty("content", out var contentProp))
-                        {
-                            return RegexPatterns.ModelThinking().Replace(contentProp.GetString() ?? "", "");
-                        }
-                    }
-                }
-
-                return "[ERROR] Translation Failed: Unexpected response format";
-            }
-            else
-            {
-                string body = await response.Content.ReadAsStringAsync();
-                return $"[ERROR] Translation Failed: HTTP Error - {response.StatusCode}: {body}";
-            }
-        }
-
-        public static async Task<string> OpenRouter(string text, CancellationToken token = default)
-        {
-            var config = Translator.Setting["OpenRouter"] as OpenRouterConfig;
-            string language = OpenRouterConfig.SupportedLanguages.TryGetValue(
-                Translator.Setting.TargetLanguage, out var langValue) ? langValue : Translator.Setting.TargetLanguage;
-            string apiUrl = "https://openrouter.ai/api/v1/chat/completions";
-
-            var messages = new List<BaseLLMConfig.Message>
-            {
-                new BaseLLMConfig.Message { role = "system", content = string.Format(Prompt, language) },
-                new BaseLLMConfig.Message { role = "user", content = $"🔤 {text} 🔤" }
-            };
-
-            if (Translator.Setting.ContextAware)
-            {
-                foreach (var entry in Translator.Caption.AwareContexts)
-                {
-                    string translatedText = entry.TranslatedText;
-                    if (translatedText.Contains("[ERROR]") || translatedText.Contains("[WARNING]"))
-                        continue;
-                    translatedText = RegexPatterns.NoticePrefix().Replace(translatedText, "");
-
-                    messages.InsertRange(1, [
-                        new BaseLLMConfig.Message { role = "user", content = $"🔤 {entry.SourceText} 🔤" },
-                        new BaseLLMConfig.Message { role = "assistant", content = $"{translatedText}" }
-                    ]);
-                }
-            }
-
-            var requestData = LLMRequestDataFactory.Create("OpenRouter", config.ModelName, messages, config.Temperature);
-
-            string jsonContent = JsonSerializer.Serialize(requestData, requestData.GetType());
-            var content = new StringContent(jsonContent, Encoding.UTF8, "application/json");
-
-            HttpResponseMessage response;
-            try
-            {
-                response = await PostAsync(apiUrl, content, $"Bearer {config?.ApiKey}", token);
-            }
-            catch (OperationCanceledException ex)
-            {
-                if (ex.Message.StartsWith("The request"))
-                    return $"[ERROR] Translation Failed: The request was canceled due to timeout (> 8 seconds), " +
-                           $"please use a faster API or check network connection.";
-                throw;
-            }
-            catch (Exception ex)
-            {
-                return $"[ERROR] Translation Failed: {ex.Message}";
-            }
-
-            if (response.IsSuccessStatusCode)
-            {
-                var responseContent = await response.Content.ReadAsStringAsync();
-                var jsonResponse = JsonSerializer.Deserialize<JsonElement>(responseContent);
-                var output = jsonResponse.GetProperty("choices")[0]
-                                         .GetProperty("message")
-                                         .GetProperty("content")
-                                         .GetString() ?? string.Empty;
-                return RegexPatterns.ModelThinking().Replace(output, "");
-            }
-            else
-                return $"[ERROR] Translation Failed: HTTP Error - {response.StatusCode}";
+            return LLMClient.SendAsync(TextUtil.NormalizeUrl(config.ApiUrl) + "/chat", null, requestData,
+                RequestTimeout, null, token);
         }
 
         public static async Task<string> Google(string text, CancellationToken token = default)
@@ -363,13 +188,12 @@ namespace LiveCaptionsTranslator.apis
             HttpResponseMessage response;
             try
             {
-                response = await client.GetAsync(url, token);
+                response = await SendAsync(new HttpRequestMessage(HttpMethod.Get, url), token);
             }
-            catch (OperationCanceledException ex)
+            catch (OperationCanceledException)
             {
-                if (ex.Message.StartsWith("The request"))
-                    return $"[ERROR] Translation Failed: The request was canceled due to timeout (> 8 seconds), " +
-                           $"please use a faster API or check network connection.";
+                if (!token.IsCancellationRequested)
+                    return $"[ERROR] Translation Failed: {LLMClient.TimeoutMessage(RequestTimeout)}";
                 throw;
             }
             catch (Exception ex)
@@ -409,13 +233,12 @@ namespace LiveCaptionsTranslator.apis
             HttpResponseMessage response;
             try
             {
-                response = await client.SendAsync(request, token);
+                response = await SendAsync(request, token);
             }
-            catch (OperationCanceledException ex)
+            catch (OperationCanceledException)
             {
-                if (ex.Message.StartsWith("The request"))
-                    return $"[ERROR] Translation Failed: The request was canceled due to timeout (> 8 seconds), " +
-                           $"please use a faster API or check network connection.";
+                if (!token.IsCancellationRequested)
+                    return $"[ERROR] Translation Failed: {LLMClient.TimeoutMessage(RequestTimeout)}";
                 throw;
             }
             catch (Exception ex)
@@ -463,11 +286,10 @@ namespace LiveCaptionsTranslator.apis
             {
                 response = await PostAsync(apiUrl, content, $"DeepL-Auth-Key {config?.ApiKey}", token);
             }
-            catch (OperationCanceledException ex)
+            catch (OperationCanceledException)
             {
-                if (ex.Message.StartsWith("The request"))
-                    return $"[ERROR] Translation Failed: The request was canceled due to timeout (> 8 seconds), " +
-                           $"please use a faster API or check network connection.";
+                if (!token.IsCancellationRequested)
+                    return $"[ERROR] Translation Failed: {LLMClient.TimeoutMessage(RequestTimeout)}";
                 throw;
             }
             catch (Exception ex)
@@ -520,11 +342,10 @@ namespace LiveCaptionsTranslator.apis
             {
                 response = await PostAsync(config.ApiUrl, content, null, token);
             }
-            catch (OperationCanceledException ex)
+            catch (OperationCanceledException)
             {
-                if (ex.Message.StartsWith("The request"))
-                    return $"[ERROR] Translation Failed: The request was canceled due to timeout (> 8 seconds), " +
-                           $"please use a faster API or check network connection.";
+                if (!token.IsCancellationRequested)
+                    return $"[ERROR] Translation Failed: {LLMClient.TimeoutMessage(RequestTimeout)}";
                 throw;
             }
             catch (Exception ex)
@@ -571,11 +392,10 @@ namespace LiveCaptionsTranslator.apis
             {
                 response = await PostAsync(apiUrl, content, $"Bearer {config?.ApiKey}", token);
             }
-            catch (OperationCanceledException ex)
+            catch (OperationCanceledException)
             {
-                if (ex.Message.StartsWith("The request"))
-                    return $"[ERROR] Translation Failed: The request was canceled due to timeout (> 8 seconds), " +
-                           $"please use a faster API or check network connection.";
+                if (!token.IsCancellationRequested)
+                    return $"[ERROR] Translation Failed: {LLMClient.TimeoutMessage(RequestTimeout)}";
                 throw;
             }
             catch (Exception ex)
@@ -621,11 +441,10 @@ namespace LiveCaptionsTranslator.apis
             {
                 response = await PostAsync(config.ApiUrl, content, null, token);
             }
-            catch (OperationCanceledException ex)
+            catch (OperationCanceledException)
             {
-                if (ex.Message.StartsWith("The request"))
-                    return $"[ERROR] Translation Failed: The request was canceled due to timeout (> 8 seconds), " +
-                           $"please use a faster API or check network connection.";
+                if (!token.IsCancellationRequested)
+                    return $"[ERROR] Translation Failed: {LLMClient.TimeoutMessage(RequestTimeout)}";
                 throw;
             }
             catch (Exception ex)
@@ -673,11 +492,10 @@ namespace LiveCaptionsTranslator.apis
             {
                 response = await PostAsync(apiUrl, content, null, token);
             }
-            catch (OperationCanceledException ex)
+            catch (OperationCanceledException)
             {
-                if (ex.Message.StartsWith("The request"))
-                    return $"[ERROR] Translation Failed: The request was canceled due to timeout (> 8 seconds), " +
-                           $"please use a faster API or check network connection.";
+                if (!token.IsCancellationRequested)
+                    return $"[ERROR] Translation Failed: {LLMClient.TimeoutMessage(RequestTimeout)}";
                 throw;
             }
             catch (Exception ex)

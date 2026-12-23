@@ -49,6 +49,7 @@ namespace LiveCaptionsTranslator.models
 
         private string modelName = "";
         private double temperature = 1.0;
+        private string prompt = "";
 
         public string ModelName
         {
@@ -68,6 +69,16 @@ namespace LiveCaptionsTranslator.models
                 OnPropertyChanged("Temperature");
             }
         }
+        // Overrides the shared prompt if it is not empty, because small models need other instructions.
+        public string Prompt
+        {
+            get => prompt;
+            set
+            {
+                prompt = value;
+                OnPropertyChanged("Prompt");
+            }
+        }
     }
 
     public class OllamaConfig : BaseLLMConfig
@@ -79,7 +90,7 @@ namespace LiveCaptionsTranslator.models
             public Message message { get; set; }
             public bool done { get; set; }
             public long total_duration { get; set; }
-            public int load_duration { get; set; }
+            public long load_duration { get; set; }
             public int prompt_eval_count { get; set; }
             public long prompt_eval_duration { get; set; }
             public int eval_count { get; set; }

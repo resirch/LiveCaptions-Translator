@@ -6,6 +6,7 @@ using System.Text.Json.Serialization;
 using System.Windows;
 
 using LiveCaptionsTranslator.apis;
+using LiveCaptionsTranslator.utils;
 
 namespace LiveCaptionsTranslator.models
 {
@@ -15,15 +16,25 @@ namespace LiveCaptionsTranslator.models
         // Next to the executable, not relative to the working directory: when the app is started from a shortcut,
         // the Start menu or autostart, the working directory can be elsewhere and the settings would not be found
         // (or Load and Save would use different files).
-        public static string FilePath => Path.Combine(AppContext.BaseDirectory, FILENAME);
+        public static string FilePath => Path.Combine(AppPaths.Directory, FILENAME);
 
         public event PropertyChangedEventHandler? PropertyChanged;
+        private static readonly object saveLock = new();
 
         private int maxIdleInterval = 50;
         private int maxSyncInterval = 3;
         private int numContexts = 2;
         private int displaySentences = 1;
         private bool contextAware = false;
+        private bool completeOnly = false;
+        private bool splitLongSentences = true;
+        private bool removeFillers = true;
+        private bool streamTranslation = true;
+        private bool fallbackToGoogle = false;
+        private int requestTimeout = 8;
+        private string glossary = string.Empty;
+        private bool globalHotkeys = true;
+        private bool minimizeToTray = false;
 
         private string apiName;
         private string targetLanguage;
@@ -72,6 +83,94 @@ namespace LiveCaptionsTranslator.models
             {
                 contextAware = value;
                 OnPropertyChanged("ContextAware");
+            }
+        }
+        // Don't translate a sentence before it is finished.
+        public bool CompleteOnly
+        {
+            get => completeOnly;
+            set
+            {
+                completeOnly = value;
+                OnPropertyChanged("CompleteOnly");
+            }
+        }
+        // Translate the first part of a very long sentence before it ends.
+        public bool SplitLongSentences
+        {
+            get => splitLongSentences;
+            set
+            {
+                splitLongSentences = value;
+                OnPropertyChanged("SplitLongSentences");
+            }
+        }
+        // Leave out "um", "えーと" and the like.
+        public bool RemoveFillers
+        {
+            get => removeFillers;
+            set
+            {
+                removeFillers = value;
+                OnPropertyChanged("RemoveFillers");
+            }
+        }
+        // Show the answer of a language model while it is being written.
+        public bool StreamTranslation
+        {
+            get => streamTranslation;
+            set
+            {
+                streamTranslation = value;
+                OnPropertyChanged("StreamTranslation");
+            }
+        }
+        // Off by default, because it sends the captions to another service.
+        public bool FallbackToGoogle
+        {
+            get => fallbackToGoogle;
+            set
+            {
+                fallbackToGoogle = value;
+                OnPropertyChanged("FallbackToGoogle");
+            }
+        }
+        // In seconds.
+        public int RequestTimeout
+        {
+            get => requestTimeout;
+            set
+            {
+                requestTimeout = Math.Clamp(value, 1, 60);
+                OnPropertyChanged("RequestTimeout");
+            }
+        }
+        // Fixed translations of names and terms, see `utils.Glossary` for the format.
+        public string Glossary
+        {
+            get => glossary;
+            set
+            {
+                glossary = value;
+                OnPropertyChanged("Glossary");
+            }
+        }
+        public bool GlobalHotkeys
+        {
+            get => globalHotkeys;
+            set
+            {
+                globalHotkeys = value;
+                OnPropertyChanged("GlobalHotkeys");
+            }
+        }
+        public bool MinimizeToTray
+        {
+            get => minimizeToTray;
+            set
+            {
+                minimizeToTray = value;
+                OnPropertyChanged("MinimizeToTray");
             }
         }
 
@@ -288,14 +387,19 @@ namespace LiveCaptionsTranslator.models
 
         public void Save(string jsonPath)
         {
-            using (FileStream fileStream = File.Open(jsonPath, FileMode.Create, FileAccess.Write, FileShare.Read))
+            var options = new JsonSerializerOptions
             {
-                var options = new JsonSerializerOptions
-                {
-                    WriteIndented = true,
-                    Converters = { new ConfigDictConverter() }
-                };
-                JsonSerializer.Serialize(fileStream, this, options);
+                WriteIndented = true,
+                Converters = { new ConfigDictConverter() }
+            };
+            // Settings are saved on every change, also from background threads.
+            lock (saveLock)
+            {
+                // Replace the file at once: the settings must not be lost if the PC turns off while writing.
+                string temporaryPath = jsonPath + ".tmp";
+                using (FileStream fileStream = File.Open(temporaryPath, FileMode.Create, FileAccess.Write))
+                    JsonSerializer.Serialize(fileStream, this, options);
+                File.Move(temporaryPath, jsonPath, overwrite: true);
             }
         }
 

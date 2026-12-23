@@ -18,10 +18,12 @@ namespace LiveCaptionsTranslator
 
         private static void OnProcessExit(object sender, EventArgs e)
         {
-            if (Translator.Window != null)
+            var window = Translator.Window;
+            Translator.Stop();
+            if (window != null)
             {
-                LiveCaptionsHandler.RestoreLiveCaptions(Translator.Window);
-                LiveCaptionsHandler.KillLiveCaptions(Translator.Window);
+                LiveCaptionsHandler.RestoreLiveCaptions(window);
+                LiveCaptionsHandler.KillLiveCaptions(window);
             }
         }
     }

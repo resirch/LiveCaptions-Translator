@@ -1,6 +1,6 @@
-﻿using System.Diagnostics;
+﻿using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.IO;
-using System.Text;
 using System.Windows.Automation;
 
 using LiveCaptionsTranslator.apis;
@@ -15,9 +15,17 @@ namespace LiveCaptionsTranslator
         private static Caption? caption = null;
         private static Setting? setting = null;
 
-        private static readonly Queue<string> pendingTextQueue = new();
-        private static string lastQueuedSentence = string.Empty;
-        private static readonly TranslationTaskQueue translationTaskQueue = new();
+        private static readonly ConcurrentQueue<CaptionSegmenter.Segment> pendingTextQueue = new();
+        private static readonly TranslationTaskQueue translationTaskQueue =
+            new(Translate, OnTranslated, () => TranslateAPI.MaxParallel);
+        private static readonly ContextMemory contextMemory = new();
+        private static readonly TranslationCache translationCache = new();
+        // Only one entry of the history is compared and written at a time.
+        private static readonly SemaphoreSlim historyLock = new(1, 1);
+        private static Glossary glossary = new(string.Empty);
+        private static string glossaryText = string.Empty;
+        private static long lastCaptionChange = Environment.TickCount64;
+        private static volatile bool isStopping = false;
 
         public static AutomationElement? Window
         {
@@ -27,7 +35,7 @@ namespace LiveCaptionsTranslator
         public static Caption? Caption => caption;
         public static Setting? Setting => setting;
 
-        public static bool LogOnlyFlag { get; set; } = false;
+        public static bool LogOnlyFlag { get; private set; } = false;
         public static bool FirstUseFlag { get; set; } = false;
 
         public static event Action? TranslationLogged;
@@ -45,12 +53,20 @@ namespace LiveCaptionsTranslator
             setting = Setting.Load();
         }
 
+        /// <summary>
+        /// Ends the loops. Otherwise they would take the end of LiveCaptions for a crash and start it again
+        /// while the program is closing.
+        /// </summary>
+        public static void Stop()
+        {
+            isStopping = true;
+        }
+
         public static void SyncLoop()
         {
-            int idleCount = 0;
-            int syncCount = 0;
+            var segmenter = new CaptionSegmenter();
 
-            while (true)
+            while (!isStopping)
             {
                 if (Window == null)
                 {
@@ -58,238 +74,297 @@ namespace LiveCaptionsTranslator
                     continue;
                 }
 
-                string fullText = string.Empty;
                 try
                 {
-                    // Check LiveCaptions.exe still alive
-                    var info = Window.Current;
-                    var name = info.Name;
-                    // Get the text recognized by LiveCaptions (10-20ms)
-                    fullText = LiveCaptionsHandler.GetCaptions(Window);
+                    SyncCaptions(Window, segmenter);
                 }
                 catch (ElementNotAvailableException)
                 {
                     Window = null;
                     continue;
                 }
-                if (string.IsNullOrEmpty(fullText))
-                    continue;
-
-                // Preprocess
-                fullText = RegexPatterns.Acronym().Replace(fullText, "$1$2");
-                fullText = RegexPatterns.AcronymWithWords().Replace(fullText, "$1 $2");
-                fullText = RegexPatterns.PunctuationSpace().Replace(fullText, "$1 ");
-                fullText = RegexPatterns.CJPunctuationSpace().Replace(fullText, "$1");
-                // Note: For certain languages (such as Japanese), LiveCaptions excessively uses `\n`.
-                // Replace redundant `\n` within sentences with comma or period.
-                fullText = TextUtil.ReplaceNewlines(fullText, TextUtil.MEDIUM_THRESHOLD);
-                // Note: Users can end a sentence by hand when LiveCaptions is slow to do so.
-                fullText = SentenceBreaker.Apply(fullText);
-
-                // Prevent adding the last sentence from previous running to log cards
-                // before the first sentence is completed.
-                if (fullText.IndexOfAny(TextUtil.PUNC_EOS) == -1 && Caption.Contexts.Count > 0)
-                    ClearContexts();
-
-                // Get the last sentence.
-                int lastEOSIndex;
-                if (Array.IndexOf(TextUtil.PUNC_EOS, fullText[^1]) != -1)
-                    lastEOSIndex = fullText[0..^1].LastIndexOfAny(TextUtil.PUNC_EOS);
-                else
-                    lastEOSIndex = fullText.LastIndexOfAny(TextUtil.PUNC_EOS);
-                string latestCaption = fullText.Substring(lastEOSIndex + 1);
-
-                // If the last sentence is too short, extend it by adding the previous sentence.
-                // Note: LiveCaptions may generate multiple characters including EOS at once.
-                if (lastEOSIndex > 0 && Encoding.UTF8.GetByteCount(latestCaption) < TextUtil.SHORT_THRESHOLD)
+                catch (Exception ex)
                 {
-                    lastEOSIndex = fullText[0..lastEOSIndex].LastIndexOfAny(TextUtil.PUNC_EOS);
-                    latestCaption = fullText.Substring(lastEOSIndex + 1);
-                }
-                int latestCaptionStart = lastEOSIndex + 1;
-
-                // `OverlayOriginalCaption`: The sentence to be displayed on Overlay Window.
-                Caption.OverlayOriginalCaption = latestCaption;
-                for (int historyCount = Math.Min(Setting.DisplaySentences, Caption.Contexts.Count);
-                     historyCount > 0 && lastEOSIndex > 0;
-                     historyCount--)
-                {
-                    lastEOSIndex = fullText[0..lastEOSIndex].LastIndexOfAny(TextUtil.PUNC_EOS);
-                    Caption.OverlayOriginalCaption = fullText.Substring(lastEOSIndex + 1);
-                }
-
-                // `DisplayOriginalCaption`: The sentence to be displayed on Main Window.
-                if (string.CompareOrdinal(Caption.DisplayOriginalCaption, latestCaption) != 0)
-                {
-                    Caption.DisplayOriginalCaption = latestCaption;
-                    // If the last sentence is too long, truncate it when displayed.
-                    Caption.DisplayOriginalCaption =
-                        TextUtil.ShortenDisplaySentence(Caption.DisplayOriginalCaption, TextUtil.VERYLONG_THRESHOLD);
-                }
-
-                // Prepare for `OriginalCaption`. If Expanded, only retain the complete sentence.
-                int lastEOS = latestCaption.LastIndexOfAny(TextUtil.PUNC_EOS);
-                if (lastEOS != -1)
-                    latestCaption = latestCaption.Substring(0, lastEOS + 1);
-                // `OriginalCaption`: The sentence to be really translated.
-                if (string.CompareOrdinal(Caption.OriginalCaption, latestCaption) != 0)
-                {
-                    Caption.OriginalCaption = latestCaption;
-
-                    idleCount = 0;
-                    if (Array.IndexOf(TextUtil.PUNC_EOS, Caption.OriginalCaption[^1]) != -1)
-                    {
-                        syncCount = 0;
-                        EnqueueSkippedSentences(fullText.Substring(0, latestCaptionStart));
-                        pendingTextQueue.Enqueue(Caption.OriginalCaption);
-                        lastQueuedSentence = Caption.OriginalCaption;
-                    }
-                    else if (Encoding.UTF8.GetByteCount(Caption.OriginalCaption) >= TextUtil.SHORT_THRESHOLD)
-                        syncCount++;
-                }
-                else
-                    idleCount++;
-
-                // `TranslateFlag` determines whether this sentence should be translated.
-                // When `OriginalCaption` remains unchanged, `idleCount` +1; when `OriginalCaption` changes, `MaxSyncInterval` +1.
-                if (syncCount > Setting.MaxSyncInterval ||
-                    idleCount == Setting.MaxIdleInterval)
-                {
-                    syncCount = 0;
-                    pendingTextQueue.Enqueue(Caption.OriginalCaption);
+                    // One text that can't be handled must not end the captions until the next start.
+                    SnackbarHost.Show("[ERROR] Reading the captions failed.", ex.Message, SnackbarType.Error,
+                        timeout: 2, closeButton: true);
+                    Thread.Sleep(1000);
                 }
 
                 Thread.Sleep(25);
             }
         }
 
-        // When LiveCaptions finishes more than one sentence between two reads (fast speech, or several
-        // sentences punctuated at once), only the last one used to be queued and the others were never translated.
-        // Queue the finished text between the previously queued sentence and the current one.
-        private static void EnqueueSkippedSentences(string textBeforeLatest)
+        private static void SyncCaptions(AutomationElement window, CaptionSegmenter segmenter)
         {
-            // A very short sentence ("Yes.") may occur several times, so it can't be used to find the position.
-            if (Encoding.UTF8.GetByteCount(lastQueuedSentence) < TextUtil.SHORT_THRESHOLD)
-                return;
-            // Not found: it scrolled out, was revised by LiveCaptions, or is part of the current sentence.
-            int index = textBeforeLatest.LastIndexOf(lastQueuedSentence, StringComparison.Ordinal);
-            if (index == -1)
+            // Check LiveCaptions.exe still alive
+            _ = window.Current.Name;
+            LiveCaptionsHandler.KeepHidden(window);
+            // Get the text recognized by LiveCaptions (10-20ms)
+            string fullText = LiveCaptionsHandler.GetCaptions(window);
+            if (string.IsNullOrWhiteSpace(fullText))
                 return;
 
-            string skipped = textBeforeLatest.Substring(index + lastQueuedSentence.Length).Trim();
-            if (skipped.Length > 0 && skipped.IndexOfAny(TextUtil.PUNC_EOS) != -1)
-                pendingTextQueue.Enqueue(skipped);
+            fullText = CaptionSegmenter.Preprocess(fullText);
+            // Note: Users can end a sentence by hand when LiveCaptions is slow to do so.
+            fullText = SentenceBreaker.Apply(fullText);
+            if (fullText.Length == 0)
+                return;
+
+            // Prevent adding the last sentence from previous running to log cards
+            // before the first sentence is completed.
+            if (fullText.IndexOfAny(TextUtil.PUNC_EOS) == -1 && Caption.Contexts.Count > 0)
+                ClearContexts();
+
+            var reading = segmenter.Read(fullText, new CaptionSegmenter.Options
+            {
+                MaxSyncInterval = Setting.MaxSyncInterval,
+                MaxIdleInterval = Setting.MaxIdleInterval,
+                SplitLongSentences = Setting.SplitLongSentences,
+                CompleteOnly = Setting.CompleteOnly
+            });
+
+            // `OverlayOriginalCaption`: The sentence to be displayed on Overlay Window.
+            int overlayStart = reading.LatestStart;
+            for (int historyCount = Math.Min(Setting.DisplaySentences, Caption.Contexts.Count);
+                 historyCount > 0 && overlayStart > 1;
+                 historyCount--)
+                overlayStart = fullText[0..(overlayStart - 1)].LastIndexOfAny(TextUtil.PUNC_EOS) + 1;
+            string overlayCaption = TextUtil.RestoreDecimals(fullText.Substring(overlayStart));
+            if (string.CompareOrdinal(Caption.OverlayOriginalCaption, overlayCaption) != 0)
+                Caption.OverlayOriginalCaption = overlayCaption;
+
+            // `DisplayOriginalCaption`: The sentence to be displayed on Main Window.
+            // If the last sentence is too long, truncate it when displayed.
+            string displayCaption = TextUtil.RestoreDecimals(
+                TextUtil.ShortenDisplaySentence(reading.Latest, TextUtil.VERYLONG_THRESHOLD));
+            if (string.CompareOrdinal(Caption.DisplayOriginalCaption, displayCaption) != 0)
+            {
+                Caption.DisplayOriginalCaption = displayCaption;
+                Interlocked.Exchange(ref lastCaptionChange, Environment.TickCount64);
+            }
+
+            foreach (var segment in reading.Segments)
+                pendingTextQueue.Enqueue(segment);
         }
 
         public static async Task TranslateLoop()
         {
-            while (true)
+            while (!isStopping)
             {
                 // Check LiveCaptions.exe still alive
-                if (Window == null)
+                if (Window == null && !isStopping)
                 {
                     Caption.DisplayTranslatedCaption = "[WARNING] LiveCaptions was unexpectedly closed, restarting...";
-                    Window = LiveCaptionsHandler.LaunchLiveCaptions();
-                    Caption.DisplayTranslatedCaption = "";
+                    try
+                    {
+                        Window = LiveCaptionsHandler.RelaunchLiveCaptions();
+                        Caption.DisplayTranslatedCaption = "";
+                    }
+                    catch (Exception ex)
+                    {
+                        Caption.DisplayTranslatedCaption = $"[ERROR] LiveCaptions could not be started: {ex.Message}";
+                        await Task.Delay(5000);
+                        continue;
+                    }
                 }
 
-                // Translate
-                if (pendingTextQueue.Count > 0)
+                while (pendingTextQueue.TryDequeue(out var segment))
                 {
-                    var originalSnapshot = pendingTextQueue.Dequeue();
-
                     if (LogOnlyFlag)
-                    {
-                        bool isOverwrite = await IsOverwrite(originalSnapshot);
-                        await LogOnly(originalSnapshot, isOverwrite);
-                    }
+                        await LogOnly(segment.Text);
                     else
-                    {
-                        translationTaskQueue.Enqueue(token => Task.Run(
-                            () => Translate(originalSnapshot, token), token), originalSnapshot);
-                    }
+                        translationTaskQueue.Enqueue(segment.Text, segment.IsComplete);
                 }
 
-                Thread.Sleep(40);
+                await Task.Delay(20);
             }
         }
 
         public static async Task DisplayLoop()
         {
-            while (true)
+            TranslationOutput? shown = null;
+            long lastTranslation = Environment.TickCount64;
+
+            while (!isStopping)
             {
-                var (translatedText, isChoke) = translationTaskQueue.Output;
+                var output = translationTaskQueue.Output;
+                bool isChanged = output != shown;
+                shown = output;
 
                 if (LogOnlyFlag)
                 {
-                    Caption.TranslatedCaption = string.Empty;
-                    Caption.DisplayTranslatedCaption = "[Paused]";
-                    Caption.OverlayNoticePrefix = "[Paused]";
-                    Caption.OverlayCurrentTranslation = string.Empty;
-                }
-                else if (!string.IsNullOrEmpty(RegexPatterns.NoticePrefix().Replace(
-                             translatedText, string.Empty).Trim()) &&
-                         string.CompareOrdinal(Caption.TranslatedCaption, translatedText) != 0)
-                {
-                    // Main page
-                    Caption.TranslatedCaption = translatedText;
-                    Caption.DisplayTranslatedCaption =
-                        TextUtil.ShortenDisplaySentence(Caption.TranslatedCaption, TextUtil.VERYLONG_THRESHOLD);
-
-                    // Overlay window
-                    if (Caption.TranslatedCaption.Contains("[ERROR]") || Caption.TranslatedCaption.Contains("[WARNING]"))
-                        Caption.OverlayCurrentTranslation = Caption.TranslatedCaption;
-                    else
+                    if (Caption.DisplayTranslatedCaption != "[Paused]")
                     {
-                        var match = RegexPatterns.NoticePrefixAndTranslation().Match(Caption.TranslatedCaption);
-                        Caption.OverlayNoticePrefix = match.Groups[1].Value.Trim();
-                        Caption.OverlayCurrentTranslation = match.Groups[2].Value.Trim();
+                        Caption.TranslatedCaption = string.Empty;
+                        Caption.DisplayTranslatedCaption = "[Paused]";
+                        Caption.ShowOverlayTranslation("[Paused]", string.Empty);
                     }
                 }
+                else if (isChanged && !string.IsNullOrWhiteSpace(output.Result.Text))
+                {
+                    var (text, notice) = (output.Result.Text, output.Result.Notice);
+
+                    // Main page
+                    Caption.TranslatedCaption = text;
+                    Caption.DisplayTranslatedCaption = (notice.Length > 0 ? notice + " " : string.Empty) +
+                        TextUtil.ShortenDisplaySentence(text, TextUtil.VERYLONG_THRESHOLD);
+                    // Overlay window
+                    Caption.ShowOverlayTranslation(notice, text);
+                    lastTranslation = Environment.TickCount64;
+                }
+
+                long lastChange = Math.Max(lastTranslation, Interlocked.Read(ref lastCaptionChange));
+                int clearAfter = Setting.OverlayWindow.ClearAfterSeconds;
+                if (clearAfter > 0 && !LogOnlyFlag && Environment.TickCount64 - lastChange > clearAfter * 1000L)
+                    Caption.ClearOverlay();
 
                 // If the original sentence is a complete sentence, choke for better visual experience.
-                if (isChoke)
-                    Thread.Sleep(720);
-                Thread.Sleep(40);
+                if (isChanged && output.IsFinal)
+                    await Task.Delay(720);
+                await Task.Delay(40);
             }
         }
 
-        public static async Task<(string, bool)> Translate(string text, CancellationToken token = default)
+        /// <summary>
+        /// Translates one segment. Returns null if there is nothing worth showing.
+        /// </summary>
+        private static async Task<TranslationResult?> Translate(
+            string text, bool isComplete, Action<string> onProgress, CancellationToken token)
         {
-            string translatedText;
-            bool isChoke = Array.IndexOf(TextUtil.PUNC_EOS, text[^1]) != -1;
+            var watch = Stopwatch.StartNew();
+            string source = Setting.RemoveFillers ? SplitRules.RemoveFillers(text) : text;
+            string scope = string.Join('\n', Setting.ApiName, Setting.TargetLanguage, Setting.Glossary,
+                TranslateAPI.GetPrompt(Setting.ApiName), (Setting[Setting.ApiName] as BaseLLMConfig)?.ModelName);
 
+            string? translation = translationCache.Find(scope, source);
+            bool isReliable = true;
+            if (translation == null)
+            {
+                translation = await RequestTranslation(source, isInsisting: false, onProgress, token);
+
+                if (TranslateAPI.IsLLMBased && !IsNotice(translation) &&
+                    TranslationQuality.IsUntranslated(source, translation, Setting.TargetLanguage))
+                {
+                    // The sentence was repeated instead of translated. The next preview or the complete sentence
+                    // will follow soon, so only the latter is worth another request.
+                    if (!isComplete)
+                        return null;
+                    string secondTry = await RequestTranslation(source, isInsisting: true, null, token);
+                    if (!IsNotice(secondTry))
+                        translation = secondTry;
+                    isReliable = !TranslationQuality.IsUntranslated(source, translation, Setting.TargetLanguage);
+                }
+
+                if (!IsNotice(translation) && isReliable)
+                    translationCache.Add(scope, source, translation);
+            }
+
+            string notice = string.Empty;
+            if (IsNotice(translation) && Setting.FallbackToGoogle && !Setting.ApiName.StartsWith("Google"))
+            {
+                string fallback = await TranslateAPI.Google(GetGlossary().ReplaceTerms(source), token);
+                if (!IsNotice(fallback))
+                {
+                    translation = GetGlossary().CorrectTranslation(fallback);
+                    notice = "[Google]";
+                }
+            }
+
+            if (IsNotice(translation))
+                return new TranslationResult(translation, IsError: true, IsReliable: false);
+            if (Setting.MainWindow.LatencyShow)
+                notice = $"[{watch.ElapsedMilliseconds,4} ms]" + notice;
+            return new TranslationResult(translation, notice, IsReliable: isReliable);
+        }
+
+        private static async Task<string> RequestTranslation(
+            string text, bool isInsisting, Action<string>? onProgress, CancellationToken token)
+        {
+            var glossary = GetGlossary();
+            string apiName = Setting.ApiName;
+            var contexts = Setting.ContextAware ? contextMemory.Before(text, Setting.NumContexts) : [];
+
+            string translation;
+            if (TranslateAPI.IsLLM(apiName))
+            {
+                var request = new PromptRequest(
+                    TranslateAPI.GetPrompt(apiName), LanguageNames.ForPrompt(Setting.TargetLanguage), text)
+                {
+                    Contexts = contexts,
+                    Terms = glossary.FindTerms(text),
+                    Insist = isInsisting
+                };
+                Action<string>? onText = Setting.StreamTranslation && onProgress != null
+                    ? partial => onProgress(glossary.CorrectTranslation(partial))
+                    : null;
+                translation = await TranslateAPI.TranslateWithLLM(apiName, request, onText, token);
+            }
+            else
+            {
+                var translate = TranslateAPI.TRANSLATE_FUNCTIONS[apiName];
+                text = glossary.ReplaceTerms(text);
+                translation = string.Empty;
+                if (contexts.Count > 0)
+                {
+                    string context = string.Join(' ', contexts.Select(entry => entry.source));
+                    translation = await translate($"{context} {PromptBuilder.Enclose(text)}", token);
+                    if (!IsNotice(translation))
+                        translation = RegexPatterns.TargetSentence().Match(translation).Groups[1].Value;
+                }
+                // Also if the API has lost the marks around the sentence.
+                if (string.IsNullOrWhiteSpace(translation))
+                    translation = await translate(text, token);
+            }
+
+            return IsNotice(translation) ? translation : glossary.CorrectTranslation(translation);
+        }
+
+        private static bool IsNotice(string text) => text.StartsWith("[ERROR]") || text.StartsWith("[WARNING]");
+
+        private static Glossary GetGlossary()
+        {
+            string text = Setting.Glossary ?? string.Empty;
+            if (!ReferenceEquals(text, glossaryText))
+                (glossary, glossaryText) = (new Glossary(text), text);
+            return glossary;
+        }
+
+        private static async Task OnTranslated(string originalText, bool isComplete, TranslationResult result)
+        {
+            // The same error follows for the complete sentence.
+            if (result.IsError && !isComplete)
+                return;
+            if (isComplete && !result.IsError && result.IsReliable)
+                contextMemory.Add(originalText, result.Text);
+
+            await historyLock.WaitAsync();
             try
             {
-                var sw = Setting.MainWindow.LatencyShow ? Stopwatch.StartNew() : null;
-
-                if (Setting.ContextAware && !TranslateAPI.IsLLMBased)
-                {
-                    translatedText = await TranslateAPI.TranslateFunction($"{Caption.AwareContextsCaption} 🔤 {text} 🔤", token);
-                    translatedText = RegexPatterns.TargetSentence().Match(translatedText).Groups[1].Value;
-                }
-                else
-                {
-                    translatedText = await TranslateAPI.TranslateFunction(text, token);
-                    translatedText = translatedText.Replace("🔤", "");
-                }
-
-                if (sw != null)
-                {
-                    sw.Stop();
-                    translatedText = $"[{sw.ElapsedMilliseconds,4} ms] " + translatedText;
-                }
+                bool isOverwrite = await IsOverwrite(originalText);
+                if (!isOverwrite)
+                    await AddContexts();
+                await Log(originalText, result.Text, isOverwrite);
             }
-            catch (OperationCanceledException ex)
+            finally
             {
-                throw;
+                historyLock.Release();
             }
-            catch (Exception ex)
-            {
-                return ($"[ERROR] Translation Failed: {ex.Message}", isChoke);
-            }
+        }
 
-            return (translatedText, isChoke);
+        /// <summary>
+        /// Pauses the translation. The captions are still written to the history.
+        /// </summary>
+        public static void SetLogOnly(bool enabled)
+        {
+            LogOnlyFlag = enabled;
+            translationTaskQueue.Clear();
+            ClearContexts();
+            if (!enabled)
+            {
+                Caption.DisplayTranslatedCaption = string.Empty;
+                Caption.ShowOverlayTranslation(string.Empty, string.Empty);
+            }
         }
 
         public static async Task Log(string originalText, string translatedText,
@@ -324,12 +399,12 @@ namespace LiveCaptionsTranslator
             }
         }
 
-        public static async Task LogOnly(string originalText,
-            bool isOverwrite = false, CancellationToken token = default)
+        public static async Task LogOnly(string originalText, CancellationToken token = default)
         {
+            await historyLock.WaitAsync(token);
             try
             {
-                if (isOverwrite)
+                if (await IsOverwrite(originalText, token))
                     await SQLiteHistoryLogger.DeleteLastTranslation(token);
                 await SQLiteHistoryLogger.LogTranslation(originalText, "N/A", "N/A", "LogOnly");
                 TranslationLogged?.Invoke();
@@ -342,6 +417,10 @@ namespace LiveCaptionsTranslator
                 SnackbarHost.Show("[ERROR] Logging history failed.", ex.Message, SnackbarType.Error,
                     timeout: 2, closeButton: true);
             }
+            finally
+            {
+                historyLock.Release();
+            }
         }
 
         public static async Task AddContexts(CancellationToken token = default)
@@ -350,35 +429,20 @@ namespace LiveCaptionsTranslator
             if (lastLog == null)
                 return;
 
-            if (Caption?.Contexts.Count >= Caption.MAX_CONTEXTS)
-                Caption.Contexts.Dequeue();
-            Caption?.Contexts.Enqueue(lastLog);
-
-            Caption?.OnPropertyChanged("DisplayLogCards");
-            Caption?.OnPropertyChanged("OverlayPreviousTranslation");
+            Caption?.AddContext(lastLog);
         }
 
         public static void ClearContexts()
         {
-            Caption?.Contexts.Clear();
-
-            Caption?.OnPropertyChanged("DisplayLogCards");
-            Caption?.OnPropertyChanged("OverlayPreviousTranslation");
+            Caption?.ClearContexts();
+            contextMemory.Clear();
         }
 
         // If this text is too similar to the last one, overwrite it when logging.
         public static async Task<bool> IsOverwrite(string originalText, CancellationToken token = default)
         {
             string lastOriginalText = await SQLiteHistoryLogger.LoadLastSourceText(token);
-            if (lastOriginalText == null)
-                return false;
-
-            int minLen = Math.Min(originalText.Length, lastOriginalText.Length);
-            originalText = originalText.Substring(0, minLen);
-            lastOriginalText = lastOriginalText.Substring(0, minLen);
-
-            double similarity = TextUtil.Similarity(originalText, lastOriginalText);
-            return similarity > TextUtil.SIM_THRESHOLD;
+            return !string.IsNullOrEmpty(lastOriginalText) && TextUtil.IsRevision(lastOriginalText, originalText);
         }
     }
 }

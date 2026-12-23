@@ -116,16 +116,15 @@ namespace LiveCaptionsTranslator
 
             if (Translator.LogOnlyFlag)
             {
-                Translator.LogOnlyFlag = false;
+                Translator.SetLogOnly(false);
                 symbolIcon.Filled = false;
             }
             else
             {
-                Translator.LogOnlyFlag = true;
+                Translator.SetLogOnly(true);
                 symbolIcon.Filled = true;
             }
 
-            Translator.ClearContexts();
         }
 
         private void CaptionLogButton_Click(object sender, RoutedEventArgs e)

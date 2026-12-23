@@ -23,7 +23,7 @@ namespace LiveCaptionsTranslator
             Loaded += (s, e) =>
             {
                 (App.Current.MainWindow as MainWindow)?.AutoHeightAdjust(maxHeight: (int)App.Current.MainWindow.MinHeight);
-                CheckForFirstUse();
+                UpdateLiveCaptionsButton();
             };
 
             TranslateAPIBox.ItemsSource = Translator.Setting?.Configs.Keys;
@@ -40,8 +40,7 @@ namespace LiveCaptionsTranslator
             var button = sender as Wpf.Ui.Controls.Button;
             var text = ButtonText.Text;
 
-            bool isHide = Translator.Window.Current.BoundingRectangle == Rect.Empty;
-            if (isHide)
+            if (LiveCaptionsHandler.IsHidden)
             {
                 LiveCaptionsHandler.RestoreLiveCaptions(Translator.Window);
                 ButtonText.Text = "Hide";
@@ -155,10 +154,9 @@ namespace LiveCaptionsTranslator
             ContextAwareInfoFlyout.Hide();
         }
 
-        private void CheckForFirstUse()
+        private void UpdateLiveCaptionsButton()
         {
-            if (Translator.FirstUseFlag)
-                ButtonText.Text = "Hide";
+            ButtonText.Text = LiveCaptionsHandler.IsHidden ? "Show" : "Hide";
         }
 
         public void LoadAPISetting()

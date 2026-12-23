@@ -19,13 +19,22 @@ namespace LiveCaptionsTranslator.models
         private string overlayCurrentTranslation = " ";
         private string overlayNoticePrefix = " ";
 
-        public string OriginalCaption { get; set; } = string.Empty;
         public string TranslatedCaption { get; set; } = string.Empty;
 
-        public Queue<TranslationHistoryEntry> Contexts { get; } = new(MAX_CONTEXTS);
+        // Changed by background threads while the windows read it.
+        private readonly Queue<TranslationHistoryEntry> contexts = new(MAX_CONTEXTS);
+        private bool isOverlayOriginalCleared = false;
+        private bool isOverlayTranslationCleared = false;
 
-        public IEnumerable<TranslationHistoryEntry> AwareContexts => GetPreviousContexts(Translator.Setting.NumContexts);
-        public string AwareContextsCaption => GetPreviousText(Translator.Setting.NumContexts, TextType.Caption);
+        // A copy, the oldest entry first.
+        public IReadOnlyList<TranslationHistoryEntry> Contexts
+        {
+            get
+            {
+                lock (contexts)
+                    return contexts.ToArray();
+            }
+        }
 
         public IEnumerable<TranslationHistoryEntry> DisplayLogCards =>
             GetPreviousContexts(Translator.Setting.DisplaySentences).Reverse();
@@ -51,34 +60,24 @@ namespace LiveCaptionsTranslator.models
 
         public string OverlayOriginalCaption
         {
-            get => overlayOriginalCaption;
+            get => isOverlayOriginalCleared ? string.Empty : overlayOriginalCaption;
             set
             {
+                if (value != overlayOriginalCaption)
+                    isOverlayOriginalCleared = false;
                 overlayOriginalCaption = value;
                 OnPropertyChanged("OverlayOriginalCaption");
             }
         }
-        public string OverlayNoticePrefix
-        {
-            get => overlayNoticePrefix;
-            set
-            {
-                overlayNoticePrefix = value;
-                OnPropertyChanged("OverlayNoticePrefix");
-            }
-        }
-        public string OverlayCurrentTranslation
-        {
-            get => overlayCurrentTranslation;
-            set
-            {
-                overlayCurrentTranslation = value;
-                OnPropertyChanged("OverlayCurrentTranslation");
-            }
-        }
+        public string OverlayNoticePrefix =>
+            isOverlayTranslationCleared ? string.Empty : overlayNoticePrefix;
+        public string OverlayCurrentTranslation =>
+            isOverlayTranslationCleared ? string.Empty : overlayCurrentTranslation;
 
         public string OverlayPreviousTranslation =>
-            GetPreviousText(Translator.Setting.DisplaySentences, TextType.Translation);
+            isOverlayTranslationCleared
+                ? string.Empty
+                : GetPreviousText(Translator.Setting.DisplaySentences, TextType.Translation);
 
         private Caption()
         {
@@ -92,12 +91,61 @@ namespace LiveCaptionsTranslator.models
             return instance;
         }
 
+        public void AddContext(TranslationHistoryEntry entry)
+        {
+            lock (contexts)
+            {
+                if (contexts.Count >= MAX_CONTEXTS)
+                    contexts.Dequeue();
+                contexts.Enqueue(entry);
+            }
+            OnPropertyChanged("DisplayLogCards");
+            OnPropertyChanged("OverlayPreviousTranslation");
+        }
+
+        public void ClearContexts()
+        {
+            lock (contexts)
+                contexts.Clear();
+            OnPropertyChanged("DisplayLogCards");
+            OnPropertyChanged("OverlayPreviousTranslation");
+        }
+
+        /// <summary>
+        /// Empties the overlay window until somebody speaks again.
+        /// </summary>
+        public void ClearOverlay()
+        {
+            if (isOverlayOriginalCleared && isOverlayTranslationCleared)
+                return;
+            isOverlayOriginalCleared = true;
+            isOverlayTranslationCleared = true;
+            OnPropertyChanged("OverlayOriginalCaption");
+            OnOverlayTranslationChanged();
+        }
+
+        public void ShowOverlayTranslation(string noticePrefix, string currentTranslation)
+        {
+            isOverlayTranslationCleared = false;
+            overlayNoticePrefix = noticePrefix;
+            overlayCurrentTranslation = currentTranslation;
+            OnOverlayTranslationChanged();
+        }
+
+        private void OnOverlayTranslationChanged()
+        {
+            OnPropertyChanged("OverlayNoticePrefix");
+            OnPropertyChanged("OverlayPreviousTranslation");
+            OnPropertyChanged("OverlayCurrentTranslation");
+        }
+
         public string GetPreviousText(int count, TextType textType)
         {
-            if (count <= 0 || Contexts.Count == 0)
+            var contexts = Contexts;
+            if (count <= 0 || contexts.Count == 0)
                 return string.Empty;
 
-            var prev = Contexts
+            var prev = contexts
                 .Reverse().Take(count).Reverse()
                 .Select(entry => entry == null || string.CompareOrdinal(entry.TranslatedText, "N/A") == 0 ||
                                  entry.TranslatedText.Contains("[ERROR]") || entry.TranslatedText.Contains("[WARNING]") ?
@@ -126,10 +174,11 @@ namespace LiveCaptionsTranslator.models
 
         public IEnumerable<TranslationHistoryEntry> GetPreviousContexts(int count)
         {
-            if (count <= 0 || Contexts.Count == 0)
+            var contexts = Contexts;
+            if (count <= 0 || contexts.Count == 0)
                 return [];
 
-            return Contexts
+            return contexts
                 .Reverse().Take(count).Reverse()
                 .Where(entry => entry != null && string.CompareOrdinal(entry.TranslatedText, "N/A") != 0 &&
                                 !entry.TranslatedText.Contains("[ERROR]") &&

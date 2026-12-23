@@ -21,6 +21,13 @@ namespace LiveCaptionsTranslator.Utils
         SubtitleTop = 1
     }
 
+    public enum TextAlignment
+    {
+        Left = 0,
+        Center = 1,
+        Right = 2
+    }
+
     public enum Color
     {
         White = 1,

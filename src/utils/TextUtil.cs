@@ -35,6 +35,9 @@ namespace LiveCaptionsTranslator.utils
                 if (i == splits.Length - 1)
                     continue;
 
+                if (splits[i].Length == 0)
+                    continue;
+
                 char lastChar = splits[i][^1];
                 if (Encoding.UTF8.GetByteCount(splits[i]) >= byteThreshold)
                     splits[i] += isCJChar(lastChar) ? "。" : ". ";
@@ -59,11 +62,44 @@ namespace LiveCaptionsTranslator.utils
 
         public static double Similarity(string text1, string text2)
         {
-            if (text1.StartsWith(text2) || text2.StartsWith(text1))
+            if (text1.StartsWith(text2, StringComparison.Ordinal) || text2.StartsWith(text1, StringComparison.Ordinal))
                 return 1.0;
+            return EditSimilarity(text1, text2);
+        }
+
+        // Unlike `Similarity`, the beginning of a sentence does not count as the whole sentence.
+        public static double EditSimilarity(string text1, string text2)
+        {
             int distance = LevenshteinDistance(text1, text2);
             int maxLen = Math.Max(text1.Length, text2.Length);
             return (maxLen == 0) ? 1.0 : (1.0 - (double)distance / maxLen);
+        }
+
+        // Whether `current` is a newer version of the same sentence: revised, or continued.
+        public static bool IsRevision(string previous, string current)
+        {
+            int minLength = Math.Min(previous.Length, current.Length);
+            return minLength > 0 &&
+                   Similarity(previous.Substring(0, minLength), current.Substring(0, minLength)) > SIM_THRESHOLD;
+        }
+
+        // The words without punctuation and spaces. A question mark stays, because it changes the translation.
+        public static string ComparisonKey(string text)
+        {
+            var key = new StringBuilder(text.Length);
+            foreach (char ch in text)
+            {
+                if (ch is '?' or '？')
+                    key.Append('?');
+                else if (!char.IsWhiteSpace(ch) && !char.IsPunctuation(ch))
+                    key.Append(char.ToLowerInvariant(ch));
+            }
+            return key.ToString();
+        }
+
+        public static string RestoreDecimals(string text)
+        {
+            return text.Contains('．') ? RegexPatterns.ProtectedDecimalPoint().Replace(text, ".") : text;
         }
 
         public static int LevenshteinDistance(string text1, string text2)

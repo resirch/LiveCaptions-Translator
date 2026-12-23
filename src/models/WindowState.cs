@@ -79,6 +79,12 @@ namespace LiveCaptionsTranslator.models
         private Color backgroundColor = Color.Black;
         private int opacity = 150;
 
+        private bool isOpen = false;
+        private CaptionVisible onlyMode = CaptionVisible.Both;
+        private CaptionLocation switchMode = CaptionLocation.TranslationTop;
+        private TextAlignment textAlignment = TextAlignment.Left;
+        private int clearAfterSeconds = 0;
+
         public int FontSize
         {
             get => fontSize;
@@ -131,6 +137,53 @@ namespace LiveCaptionsTranslator.models
             {
                 opacity = value;
                 OnPropertyChanged("Opacity");
+            }
+        }
+        // Whether the overlay window was open, so that it opens again on the next start.
+        public bool IsOpen
+        {
+            get => isOpen;
+            set
+            {
+                isOpen = value;
+                OnPropertyChanged("IsOpen");
+            }
+        }
+        public CaptionVisible OnlyMode
+        {
+            get => onlyMode;
+            set
+            {
+                onlyMode = value;
+                OnPropertyChanged("OnlyMode");
+            }
+        }
+        public CaptionLocation SwitchMode
+        {
+            get => switchMode;
+            set
+            {
+                switchMode = value;
+                OnPropertyChanged("SwitchMode");
+            }
+        }
+        public TextAlignment TextAlignment
+        {
+            get => textAlignment;
+            set
+            {
+                textAlignment = value;
+                OnPropertyChanged("TextAlignment");
+            }
+        }
+        // Hide the captions after this many seconds of silence. 0 keeps them.
+        public int ClearAfterSeconds
+        {
+            get => clearAfterSeconds;
+            set
+            {
+                clearAfterSeconds = value;
+                OnPropertyChanged("ClearAfterSeconds");
             }
         }
 

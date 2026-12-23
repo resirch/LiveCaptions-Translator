@@ -18,6 +18,79 @@
 
 </div>
 
+## About this fork
+
+This fork collects improvements of the translation and the usability from other forks and open pull requests of [SakiRinn/LiveCaptions-Translator](https://github.com/SakiRinn/LiveCaptions-Translator). Some were taken over as they are, most were written anew after the idea of the linked fork. Thanks to all of their authors!
+
+**Translation**
+
+| What | From |
+| --- | --- |
+| Finished sentences are never cancelled and always appear in the order in which they were spoken | [AG-0814](https://github.com/AG-0814/LiveCaptions-Translator), [hsuallan](https://github.com/hsuallan/LiveCaptions-Translator), [GoldBro233](https://github.com/GoldBro233/LiveCaptions-Translator), [SelmCheney](https://github.com/SelmCheney/LiveCaptions-Translator) |
+| Sentences that LiveCaptions finishes at the same moment are all translated | [#287](https://github.com/SakiRinn/LiveCaptions-Translator/pull/287) |
+| Very long sentences are split at commas and between clauses, with rules for Japanese, Chinese and English | [AG-0814](https://github.com/AG-0814/LiveCaptions-Translator) |
+| The answer of a language model is shown while it is being written | [dengjie86](https://github.com/dengjie86/LiveCaptions-Translator), [Disya123](https://github.com/Disya123/LiveCaptions-Translator-AI), [GoldBro233](https://github.com/GoldBro233/LiveCaptions-Translator), [flyzhouyc](https://github.com/flyzhouyc/LiveCaptions-Translator) |
+| Glossary for names and special terms, and corrections of the translation | [dengjie86](https://github.com/dengjie86/LiveCaptions-Translator), [birowsi](https://github.com/birowsi/LiveCaptions-Translator), [siqing319](https://github.com/siqing319/LiveCaptions-Translator), [Xzonn](https://github.com/Xzonn/LiveCaptionsTranslator) |
+| Answers in the source language are noticed and requested again; prompts name the language ("English" instead of "en-US") | [Sky-lll27](https://github.com/Sky-lll27/LiveCaptions-Translator) |
+| The context is sent in the right order, including the last finished sentence | [Disya123](https://github.com/Disya123/LiveCaptions-Translator-AI) |
+| `2.5` does not end a sentence, and fillers such as "um" and "えーと" are left out | [AG-0814](https://github.com/AG-0814/LiveCaptions-Translator) |
+| "Only complete sentences" mode without previews | [AG-0814](https://github.com/AG-0814/LiveCaptions-Translator), [gordonliu2008](https://github.com/gordonliu2008/LiveCaptions-Translator), [jtex3797](https://github.com/jtex3797/LiveCaptions-Translator) |
+| A translation is reused when only the full stop was added | [czyczk](https://github.com/czyczk/LiveCaptions-Translator), [GoldBro233](https://github.com/GoldBro233/LiveCaptions-Translator) |
+| An own prompt for every API config | [lss717](https://github.com/lss717/LiveCaptions-Translator) |
+| Optional Google fallback, adjustable timeout | [birowsi](https://github.com/birowsi/LiveCaptions-Translator), [AG-0814](https://github.com/AG-0814/LiveCaptions-Translator), [penguinpanda](https://github.com/penguinpanda/LiveCaptions-Translator) |
+| No more random 401 errors, thinking is turned off for more models | [#286](https://github.com/SakiRinn/LiveCaptions-Translator/pull/286), [#302](https://github.com/SakiRinn/LiveCaptions-Translator/pull/302) |
+| Braces in the prompt no longer make every translation fail; `{text}` and `{language}` work as well | this fork |
+
+**Usability**
+
+| What | From |
+| --- | --- |
+| LiveCaptions is hidden without minimizing it, which can crash it since Windows 11 24H2 | [sepuhMazda](https://github.com/sepuhMazda/LiveCaptions-Translator-Private) |
+| The overlay window opens again on the next start and keeps its layout and width | [Courtoisrl](https://github.com/Courtoisrl/LiveCaptions-Translator) |
+| Windows stay on the second monitor | [birowsi](https://github.com/birowsi/LiveCaptions-Translator) |
+| Overlay: text alignment, clears itself after some silence | [penguinpanda](https://github.com/penguinpanda/LiveCaptions-Translator), [sF3kL9aP7jTm](https://github.com/sF3kL9aP7jTm/LiveCaptions-Translator) |
+| Global hotkeys: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F9</kbd> overlay window, <kbd>F10</kbd> click-through on/off, <kbd>F11</kbd> pause, <kbd>F12</kbd> end the sentence | [eatfio](https://github.com/eatfio/LiveCaptions-Translator), [GoldBro233](https://github.com/GoldBro233/LiveCaptions-Translator) |
+| Button to end a sentence by hand, splitter between the captions, narrower main window | [#292](https://github.com/SakiRinn/LiveCaptions-Translator/pull/292), [#268](https://github.com/SakiRinn/LiveCaptions-Translator/pull/268), [#267](https://github.com/SakiRinn/LiveCaptions-Translator/pull/267) |
+| "Test" button for every API, errors with the reason given by the API | [penguinpanda](https://github.com/penguinpanda/LiveCaptions-Translator) |
+| Export as subtitles (SRT), CSV in chronological order | [sepuhMazda](https://github.com/sepuhMazda/LiveCaptions-Translator-Private), [SelmCheney](https://github.com/SelmCheney/LiveCaptions-Translator) |
+| Minimize to the tray | [penguinpanda](https://github.com/penguinpanda/LiveCaptions-Translator), [Courtoisrl](https://github.com/Courtoisrl/LiveCaptions-Translator) |
+| Settings and history are always kept next to the program | [#288](https://github.com/SakiRinn/LiveCaptions-Translator/pull/288), [Sky-lll27](https://github.com/Sky-lll27/LiveCaptions-Translator) |
+
+**Glossary**
+
+One entry per line in *Setting → More Settings → Glossary*. Only the terms that occur in a sentence are sent along with it.
+
+```
+スーパーチャット | スパチャ = Super Chat
+stream points => Channel Points
+```
+
+`=` tells the API how to translate a term, `=>` replaces words in the finished translation.
+
+**Rules for splitting**
+
+The built-in rules are in [`SplitRules.cs`](src/utils/SplitRules.cs). To change them for a language, put a `split_rules.json` next to the program. The words are regular expressions.
+
+```json
+{
+  "ja": {
+    "SplitBefore": ["それで", "そして", "だから"],
+    "SplitAfter": ["けど", "ので"],
+    "Fillers": ["えーと", "あのー"],
+    "SplitPunctuation": "、,",
+    "MinHeadChars": 15,
+    "HardSplitChars": 60
+  }
+}
+```
+
+**Build and test**
+
+```
+dotnet publish LiveCaptionsTranslator.csproj -c Release -r win-x64 --self-contained false -o publish
+dotnet test tests/LiveCaptionsTranslator.Tests.csproj
+```
+
 ## Overview
 
 **✨ LiveCaptions Translator = Windows LiveCaptions + Translate API ✨**
@@ -26,7 +99,7 @@ This is a lightweight tool that seamlessly integrates translation APIs with Wind
 
 Windows' built-in LiveCaptions is easy to use, uses few resources, and has extremely high recognition accuracy. If empowering it with the awesome translation capabilities of LLMs, you will get... possibly the best real-time translator available to date!
 
-**🚀 Quick Start:** Download from [Releases](https://github.com/SakiRinn/LiveCaptions-Translator/releases) and start with a single click!
+**🚀 Quick Start:** Download the original program from [Releases](https://github.com/SakiRinn/LiveCaptions-Translator/releases) and start with a single click! (For this fork, see [Build and test](#about-this-fork).)
 
 <div align="center">
   <img src="images/preview.png" alt="Preview of LiveCaptions Translator" width="90%" />

@@ -92,7 +92,7 @@
                     Icon="{ui:SymbolIcon ArrowDown12,
                                          Filled=False}"
                     MouseOverBackground="#07000000"
-                    ToolTip="Export" />
+                    ToolTip="Export (CSV or subtitles)" />
                 <ui:Button
                     x:Name="Delete"
                     Margin="5,0,0,0"

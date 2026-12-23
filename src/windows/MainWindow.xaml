@@ -5,6 +5,7 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:local="clr-namespace:LiveCaptionsTranslator"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:tray="clr-namespace:Wpf.Ui.Tray.Controls;assembly=Wpf.Ui.Tray"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     Title="LiveCaptions Translator"
     Width="750"
@@ -23,6 +24,25 @@
     mc:Ignorable="d">
 
     <Grid>
+        <!-- Collapsed, because it would register itself when it is drawn. See ShowTrayIcon. -->
+        <tray:NotifyIcon
+            x:Name="TrayIcon"
+            Icon="pack://application:,,,/src/LiveCaptions-Translator.ico"
+            LeftClick="TrayIcon_LeftClick"
+            MenuOnRightClick="True"
+            TooltipText="LiveCaptions Translator"
+            Visibility="Collapsed">
+            <tray:NotifyIcon.Menu>
+                <ContextMenu>
+                    <MenuItem Click="TrayShowMenuItem_Click" Header="Show window" />
+                    <MenuItem Click="TrayOverlayMenuItem_Click" Header="Overlay window on/off" />
+                    <MenuItem Click="TrayPauseMenuItem_Click" Header="Pause/resume translation" />
+                    <Separator />
+                    <MenuItem Click="TrayExitMenuItem_Click" Header="Exit" />
+                </ContextMenu>
+            </tray:NotifyIcon.Menu>
+        </tray:NotifyIcon>
+
         <Grid x:Name="MainContent">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -45,7 +65,7 @@
                             Click="SentenceBreakButton_Click"
                             Icon="{ui:SymbolIcon ArrowEnterLeft24,
                                                  Filled=False}"
-                            ToolTip="End Sentence Now (click, then Space or Enter)" />
+                            ToolTip="End Sentence Now (click, then Space or Enter; anywhere: Ctrl+Shift+F12)" />
                         <ui:Button
                             x:Name="CaptionLogButton"
                             Margin="0,0,5,0"
@@ -62,7 +82,7 @@
                             Click="LogOnlyButton_Click"
                             Icon="{ui:SymbolIcon Pause16,
                                                  Filled=False}"
-                            ToolTip="Pause Translation (Log Only)" />
+                            ToolTip="Pause Translation (Log Only, Ctrl+Shift+F11)" />
                         <ui:Button
                             x:Name="OverlayModeButton"
                             Margin="0,0,5,0"
@@ -70,7 +90,7 @@
                             Click="OverlayModeButton_Click"
                             Icon="{ui:SymbolIcon ClosedCaptionOff24,
                                                  Filled=False}"
-                            ToolTip="Overlay Window" />
+                            ToolTip="Overlay Window (Ctrl+Shift+F9)" />
                         <ui:Button
                             x:Name="TopmostButton"
                             Margin="0,0,5,0"

@@ -6,7 +6,7 @@
     xmlns:local="clr-namespace:LiveCaptionsTranslator"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
-    Title="API Setting"
+    Title="Settings"
     Width="950"
     Height="500"
     ui:Design.Background="{DynamicResource ApplicationBackgroundBrush}"
@@ -28,7 +28,7 @@
             Height="27"
             ShowMaximize="False">
             <ui:TitleBar.Header>
-                <ui:TextBlock Padding="15,0,0,0" VerticalAlignment="Center">API Setting</ui:TextBlock>
+                <ui:TextBlock Padding="15,0,0,0" VerticalAlignment="Center">Settings</ui:TextBlock>
             </ui:TitleBar.Header>
         </ui:TitleBar>
 
@@ -41,8 +41,23 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Width="200">
                         <ui:Button
-                            x:Name="PromptButton"
+                            x:Name="TranslationButton"
                             Margin="10,10,5,0"
+                            Padding="10"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left"
+                            Background="Transparent"
+                            Click="NavigationButton_Click"
+                            Tag="Translation">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Margin="0,0,10,0" Symbol="Translate24" />
+                                <ui:TextBlock VerticalAlignment="Center" Text="Translation" />
+                            </StackPanel>
+                        </ui:Button>
+
+                        <ui:Button
+                            x:Name="PromptButton"
+                            Margin="10,5,5,0"
                             Padding="10"
                             HorizontalAlignment="Stretch"
                             HorizontalContentAlignment="Left"
@@ -52,6 +67,36 @@
                             <StackPanel Orientation="Horizontal">
                                 <ui:SymbolIcon Margin="0,0,10,0" Symbol="DocumentCatchUp16" />
                                 <ui:TextBlock VerticalAlignment="Center" Text="Prompt" />
+                            </StackPanel>
+                        </ui:Button>
+
+                        <ui:Button
+                            x:Name="GlossaryButton"
+                            Margin="10,5,5,0"
+                            Padding="10"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left"
+                            Background="Transparent"
+                            Click="NavigationButton_Click"
+                            Tag="Glossary">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Margin="0,0,10,0" Symbol="Book24" />
+                                <ui:TextBlock VerticalAlignment="Center" Text="Glossary" />
+                            </StackPanel>
+                        </ui:Button>
+
+                        <ui:Button
+                            x:Name="WindowButton"
+                            Margin="10,5,5,0"
+                            Padding="10"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left"
+                            Background="Transparent"
+                            Click="NavigationButton_Click"
+                            Tag="Window">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Margin="0,0,10,0" Symbol="Window24" />
+                                <ui:TextBlock VerticalAlignment="Center" Text="Window" />
                             </StackPanel>
                         </ui:Button>
 
@@ -197,9 +242,124 @@
                             Margin="0,0,0,10"
                             FontSize="28"
                             FontWeight="Heavy"
-                            Text="API Setting" />
+                            Text="Settings" />
 
                         <StackPanel x:Name="AllSettings" Margin="5">
+                            <StackPanel x:Name="TranslationSection" Margin="20">
+                                <ui:TextBlock
+                                    Margin="10"
+                                    FontSize="20"
+                                    FontWeight="Medium"
+                                    Text="Translation" />
+                                <ui:Card Padding="15">
+                                    <StackPanel>
+                                        <DockPanel Margin="15,0,15,15">
+                                            <ui:ToggleSwitch
+                                                Width="80"
+                                                VerticalAlignment="Center"
+                                                DockPanel.Dock="Right"
+                                                IsChecked="{Binding StreamTranslation, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                OffContent="Off"
+                                                OnContent="On" />
+                                            <StackPanel Margin="0,0,20,0" VerticalAlignment="Center">
+                                                <ui:TextBlock Text="Stream the answer" />
+                                                <ui:TextBlock
+                                                    Appearance="Secondary"
+                                                    Text="Show the translation while the language model is still writing it. For OpenAI, OpenRouter and Ollama."
+                                                    TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <DockPanel Margin="15,0,15,15">
+                                            <ui:ToggleSwitch
+                                                Width="80"
+                                                VerticalAlignment="Center"
+                                                DockPanel.Dock="Right"
+                                                IsChecked="{Binding CompleteOnly, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                OffContent="Off"
+                                                OnContent="On" />
+                                            <StackPanel Margin="0,0,20,0" VerticalAlignment="Center">
+                                                <ui:TextBlock Text="Only complete sentences" />
+                                                <ui:TextBlock
+                                                    Appearance="Secondary"
+                                                    Text="Wait for the end of a sentence or a pause, without previews. Calmer to read and fewer API calls, but later."
+                                                    TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <DockPanel Margin="15,0,15,15">
+                                            <ui:ToggleSwitch
+                                                Width="80"
+                                                VerticalAlignment="Center"
+                                                DockPanel.Dock="Right"
+                                                IsChecked="{Binding SplitLongSentences, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                OffContent="Off"
+                                                OnContent="On" />
+                                            <StackPanel Margin="0,0,20,0" VerticalAlignment="Center">
+                                                <ui:TextBlock Text="Split long sentences" />
+                                                <ui:TextBlock
+                                                    Appearance="Secondary"
+                                                    Text="Translate the first part of a very long sentence before the speaker gets to the end."
+                                                    TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <DockPanel Margin="15,0,15,15">
+                                            <ui:ToggleSwitch
+                                                Width="80"
+                                                VerticalAlignment="Center"
+                                                DockPanel.Dock="Right"
+                                                IsChecked="{Binding RemoveFillers, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                OffContent="Off"
+                                                OnContent="On" />
+                                            <StackPanel Margin="0,0,20,0" VerticalAlignment="Center">
+                                                <ui:TextBlock Text="Leave out fillers" />
+                                                <ui:TextBlock
+                                                    Appearance="Secondary"
+                                                    Text="Remove “um”, “えーと” and the like before translating."
+                                                    TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <DockPanel Margin="15,0,15,15">
+                                            <ui:ToggleSwitch
+                                                Width="80"
+                                                VerticalAlignment="Center"
+                                                DockPanel.Dock="Right"
+                                                IsChecked="{Binding FallbackToGoogle, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                OffContent="Off"
+                                                OnContent="On" />
+                                            <StackPanel Margin="0,0,20,0" VerticalAlignment="Center">
+                                                <ui:TextBlock Text="Google as a fallback" />
+                                                <ui:TextBlock
+                                                    Appearance="Secondary"
+                                                    Text="Use Google when the selected API fails. The captions are then also sent to Google."
+                                                    TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <DockPanel Margin="15,0,15,0">
+                                            <ui:NumberBox
+                                                Width="120"
+                                                Height="30"
+                                                Padding="10,4,10,7"
+                                                VerticalAlignment="Center"
+                                                AcceptsExpression="False"
+                                                ClearButtonEnabled="False"
+                                                DockPanel.Dock="Right"
+                                                FontSize="13.3"
+                                                Maximum="60"
+                                                Minimum="3"
+                                                SmallChange="1"
+                                                SpinButtonPlacementMode="Inline"
+                                                Value="{Binding RequestTimeout, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                            <StackPanel Margin="0,0,20,0" VerticalAlignment="Center">
+                                                <ui:TextBlock Text="Timeout (seconds)" />
+                                                <ui:TextBlock
+                                                    Appearance="Secondary"
+                                                    Text="Give up when the API has not answered for this long."
+                                                    TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </StackPanel>
+                                </ui:Card>
+                            </StackPanel>
+
                             <StackPanel x:Name="PromptSection" Margin="20">
                                 <ui:TextBlock
                                     Margin="10"
@@ -210,7 +370,7 @@
                                     <StackPanel Margin="15,0,15,0" Orientation="Vertical">
                                         <ui:TextBlock Margin="2.5,0,0,5" TextWrapping="Wrap">
                                             <Run FontWeight="Bold" Text="Note 1:" />
-                                            <Run Text="The {0} in the prompt indicates the target language, so make sure your prompt includes {0}." />
+                                            <Run Text="In the prompt, {0} is replaced with the target language, so make sure your prompt includes {0}. {text} is replaced with the sentence, but you don’t need it: the sentence is always sent after the prompt." />
                                             <Run FontWeight="Bold" Text="&#x0A;Note 2:" />
                                             <Run Text="The source text is enclosed with 🔤." />
                                         </ui:TextBlock>
@@ -220,6 +380,124 @@
                                             ClearButtonEnabled="False"
                                             Text="{Binding Prompt, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                             TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </ui:Card>
+                            </StackPanel>
+
+                            <StackPanel x:Name="GlossarySection" Margin="20">
+                                <ui:TextBlock
+                                    Margin="10"
+                                    FontSize="20"
+                                    FontWeight="Medium"
+                                    Text="Glossary" />
+                                <ui:Card Padding="15">
+                                    <StackPanel>
+                                        <StackPanel Margin="15,0,15,0" Orientation="Vertical">
+                                            <ui:TextBlock
+                                                Margin="2.5,0,0,5"
+                                                Text="Fixed translations for names and special terms, one per line. Only the terms that occur in a sentence are sent along with it."
+                                                TextWrapping="Wrap" />
+                                            <ui:TextBlock
+                                                Margin="2.5,0,0,8"
+                                                FontFamily="Consolas"
+                                                Text="term | other spelling = translation&#x0A;wrong translation =&gt; right translation&#x0A;# comment"
+                                                TextWrapping="Wrap" />
+                                            <ui:TextBox
+                                                x:Name="GlossaryTextBox"
+                                                MinHeight="100"
+                                                MaxHeight="300"
+                                                AcceptsReturn="True"
+                                                ClearButtonEnabled="False"
+                                                Text="{Binding Glossary, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                TextWrapping="Wrap"
+                                                VerticalScrollBarVisibility="Auto" />
+                                            <ui:Button
+                                                Margin="0,10,0,0"
+                                                Click="AddStreamTermsButton_Click"
+                                                Content="Add Japanese → English streaming terms" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </ui:Card>
+                            </StackPanel>
+
+                            <StackPanel x:Name="WindowSection" Margin="20">
+                                <ui:TextBlock
+                                    Margin="10"
+                                    FontSize="20"
+                                    FontWeight="Medium"
+                                    Text="Window" />
+                                <ui:Card Padding="15">
+                                    <StackPanel>
+                                        <DockPanel Margin="15,0,15,15">
+                                            <ComboBox
+                                                x:Name="AlignmentBox"
+                                                Width="120"
+                                                VerticalAlignment="Center"
+                                                DockPanel.Dock="Right"
+                                                SelectedItem="{Binding OverlayWindow.TextAlignment, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                            <StackPanel Margin="0,0,20,0" VerticalAlignment="Center">
+                                                <ui:TextBlock Text="Overlay alignment" />
+                                                <ui:TextBlock
+                                                    Appearance="Secondary"
+                                                    Text="How the text is aligned in the overlay window."
+                                                    TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <DockPanel Margin="15,0,15,15">
+                                            <ui:NumberBox
+                                                Width="120"
+                                                Height="30"
+                                                Padding="10,4,10,7"
+                                                VerticalAlignment="Center"
+                                                AcceptsExpression="False"
+                                                ClearButtonEnabled="False"
+                                                DockPanel.Dock="Right"
+                                                FontSize="13.3"
+                                                Maximum="600"
+                                                Minimum="0"
+                                                SmallChange="1"
+                                                SpinButtonPlacementMode="Inline"
+                                                Value="{Binding OverlayWindow.ClearAfterSeconds, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                            <StackPanel Margin="0,0,20,0" VerticalAlignment="Center">
+                                                <ui:TextBlock Text="Clear the overlay (seconds)" />
+                                                <ui:TextBlock
+                                                    Appearance="Secondary"
+                                                    Text="Empty the overlay window after this many seconds of silence. 0 keeps the last captions."
+                                                    TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <DockPanel Margin="15,0,15,15">
+                                            <ui:ToggleSwitch
+                                                Width="80"
+                                                VerticalAlignment="Center"
+                                                DockPanel.Dock="Right"
+                                                IsChecked="{Binding GlobalHotkeys, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                OffContent="Off"
+                                                OnContent="On" />
+                                            <StackPanel Margin="0,0,20,0" VerticalAlignment="Center">
+                                                <ui:TextBlock Text="Global hotkeys" />
+                                                <ui:TextBlock
+                                                    Appearance="Secondary"
+                                                    Text="Ctrl+Shift+F9: overlay window, F10: click-through on or off, F11: pause, F12: end the sentence. They work in every program."
+                                                    TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <DockPanel Margin="15,0,15,0">
+                                            <ui:ToggleSwitch
+                                                Width="80"
+                                                VerticalAlignment="Center"
+                                                DockPanel.Dock="Right"
+                                                IsChecked="{Binding MinimizeToTray, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                OffContent="Off"
+                                                OnContent="On" />
+                                            <StackPanel Margin="0,0,20,0" VerticalAlignment="Center">
+                                                <ui:TextBlock Text="Minimize to tray" />
+                                                <ui:TextBlock
+                                                    Appearance="Secondary"
+                                                    Text="Hide the main window next to the clock instead of on the taskbar."
+                                                    TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </DockPanel>
                                     </StackPanel>
                                 </ui:Card>
                             </StackPanel>
@@ -257,6 +535,12 @@
                                                     Tag="Ollama" />
                                             </StackPanel>
                                             <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                                                <ui:Button
+                                                    Margin="0,0,10,0"
+                                                    Click="TestButton_Click"
+                                                    Content="Test"
+                                                    Tag="Ollama"
+                                                    ToolTip="Translate a short sentence with this config" />
                                                 <ui:Button
                                                     Margin="0,0,10,0"
                                                     Click="NewButton_Click"
@@ -352,6 +636,17 @@
                                                     Text="{Binding [Ollama].ApiUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                             </StackPanel>
                                         </Grid>
+                                        <StackPanel Margin="15,10,15,0" Orientation="Vertical">
+                                            <ui:TextBlock Margin="2.5,0,0,5" Text="Prompt for this config" />
+                                            <ui:TextBox
+                                                MaxHeight="150"
+                                                AcceptsReturn="True"
+                                                ClearButtonEnabled="False"
+                                                PlaceholderText="Empty: use the prompt above"
+                                                Text="{Binding [Ollama].Prompt, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                TextWrapping="Wrap"
+                                                VerticalScrollBarVisibility="Auto" />
+                                        </StackPanel>
                                     </StackPanel>
                                 </ui:Card>
                             </StackPanel>
@@ -389,6 +684,12 @@
                                                     Tag="LMStudio" />
                                             </StackPanel>
                                             <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                                                <ui:Button
+                                                    Margin="0,0,10,0"
+                                                    Click="TestButton_Click"
+                                                    Content="Test"
+                                                    Tag="LMStudio"
+                                                    ToolTip="Translate a short sentence with this config" />
                                                 <ui:Button
                                                     Margin="0,0,10,0"
                                                     Click="NewButton_Click"
@@ -504,6 +805,17 @@
                                                     Text="{Binding [LMStudio].ApiUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                             </StackPanel>
                                         </Grid>
+                                        <StackPanel Margin="15,10,15,0" Orientation="Vertical">
+                                            <ui:TextBlock Margin="2.5,0,0,5" Text="Prompt for this config" />
+                                            <ui:TextBox
+                                                MaxHeight="150"
+                                                AcceptsReturn="True"
+                                                ClearButtonEnabled="False"
+                                                PlaceholderText="Empty: use the prompt above"
+                                                Text="{Binding [LMStudio].Prompt, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                TextWrapping="Wrap"
+                                                VerticalScrollBarVisibility="Auto" />
+                                        </StackPanel>
                                     </StackPanel>
                                 </ui:Card>
                             </StackPanel>
@@ -542,6 +854,12 @@
                                                     Tag="OpenAI" />
                                             </StackPanel>
                                             <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                                                <ui:Button
+                                                    Margin="0,0,10,0"
+                                                    Click="TestButton_Click"
+                                                    Content="Test"
+                                                    Tag="OpenAI"
+                                                    ToolTip="Translate a short sentence with this config" />
                                                 <ui:Button
                                                     Margin="0,0,10,0"
                                                     Click="NewButton_Click"
@@ -652,6 +970,17 @@
                                                     Text="{Binding [OpenAI].ApiKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                             </StackPanel>
                                         </Grid>
+                                        <StackPanel Margin="15,10,15,0" Orientation="Vertical">
+                                            <ui:TextBlock Margin="2.5,0,0,5" Text="Prompt for this config" />
+                                            <ui:TextBox
+                                                MaxHeight="150"
+                                                AcceptsReturn="True"
+                                                ClearButtonEnabled="False"
+                                                PlaceholderText="Empty: use the prompt above"
+                                                Text="{Binding [OpenAI].Prompt, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                TextWrapping="Wrap"
+                                                VerticalScrollBarVisibility="Auto" />
+                                        </StackPanel>
                                     </StackPanel>
                                 </ui:Card>
                             </StackPanel>
@@ -689,6 +1018,12 @@
                                                     Tag="OpenRouter" />
                                             </StackPanel>
                                             <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                                                <ui:Button
+                                                    Margin="0,0,10,0"
+                                                    Click="TestButton_Click"
+                                                    Content="Test"
+                                                    Tag="OpenRouter"
+                                                    ToolTip="Translate a short sentence with this config" />
                                                 <ui:Button
                                                     Margin="0,0,10,0"
                                                     Click="NewButton_Click"
@@ -763,6 +1098,17 @@
                                                     Text="{Binding [OpenRouter].ApiKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                             </StackPanel>
                                         </Grid>
+                                        <StackPanel Margin="15,10,15,0" Orientation="Vertical">
+                                            <ui:TextBlock Margin="2.5,0,0,5" Text="Prompt for this config" />
+                                            <ui:TextBox
+                                                MaxHeight="150"
+                                                AcceptsReturn="True"
+                                                ClearButtonEnabled="False"
+                                                PlaceholderText="Empty: use the prompt above"
+                                                Text="{Binding [OpenRouter].Prompt, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                TextWrapping="Wrap"
+                                                VerticalScrollBarVisibility="Auto" />
+                                        </StackPanel>
                                     </StackPanel>
                                 </ui:Card>
                             </StackPanel>
@@ -800,6 +1146,12 @@
                                                     Tag="DeepL" />
                                             </StackPanel>
                                             <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                                                <ui:Button
+                                                    Margin="0,0,10,0"
+                                                    Click="TestButton_Click"
+                                                    Content="Test"
+                                                    Tag="DeepL"
+                                                    ToolTip="Translate a short sentence with this config" />
                                                 <ui:Button
                                                     Margin="0,0,10,0"
                                                     Click="NewButton_Click"
@@ -890,6 +1242,12 @@
                                                     Tag="Youdao" />
                                             </StackPanel>
                                             <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                                                <ui:Button
+                                                    Margin="0,0,10,0"
+                                                    Click="TestButton_Click"
+                                                    Content="Test"
+                                                    Tag="Youdao"
+                                                    ToolTip="Translate a short sentence with this config" />
                                                 <ui:Button
                                                     Margin="0,0,10,0"
                                                     Click="NewButton_Click"
@@ -997,6 +1355,12 @@
                                                     Tag="MTranServer" />
                                             </StackPanel>
                                             <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                                                <ui:Button
+                                                    Margin="0,0,10,0"
+                                                    Click="TestButton_Click"
+                                                    Content="Test"
+                                                    Tag="MTranServer"
+                                                    ToolTip="Translate a short sentence with this config" />
                                                 <ui:Button
                                                     Margin="0,0,10,0"
                                                     Click="NewButton_Click"
@@ -1112,6 +1476,12 @@
                                             <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
                                                 <ui:Button
                                                     Margin="0,0,10,0"
+                                                    Click="TestButton_Click"
+                                                    Content="Test"
+                                                    Tag="Baidu"
+                                                    ToolTip="Translate a short sentence with this config" />
+                                                <ui:Button
+                                                    Margin="0,0,10,0"
                                                     Click="NewButton_Click"
                                                     Content="New"
                                                     Tag="Baidu" />
@@ -1216,6 +1586,12 @@
                                                     Tag="LibreTranslate" />
                                             </StackPanel>
                                             <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                                                <ui:Button
+                                                    Margin="0,0,10,0"
+                                                    Click="TestButton_Click"
+                                                    Content="Test"
+                                                    Tag="LibreTranslate"
+                                                    ToolTip="Translate a short sentence with this config" />
                                                 <ui:Button
                                                     Margin="0,0,10,0"
                                                     Click="NewButton_Click"

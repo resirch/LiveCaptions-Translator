@@ -116,9 +116,9 @@ namespace LiveCaptionsTranslator
         {
             SaveFileDialog saveFileDialog = new SaveFileDialog
             {
-                Filter = "CSV (*.csv)|*.csv|All file (*.*)|*.*",
+                Filter = "CSV, all history (*.csv)|*.csv|Subtitles, last session (*.srt)|*.srt|All file (*.*)|*.*",
                 DefaultExt = ".csv",
-                FileName = $"exported_{DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss")}.csv",
+                FileName = $"exported_{DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss")}",
                 InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
             };
 
@@ -126,7 +126,10 @@ namespace LiveCaptionsTranslator
             {
                 try
                 {
-                    await SQLiteHistoryLogger.ExportToCSV(saveFileDialog.FileName);
+                    if (saveFileDialog.FileName.EndsWith(".srt", StringComparison.OrdinalIgnoreCase))
+                        await SQLiteHistoryLogger.ExportToSRT(saveFileDialog.FileName);
+                    else
+                        await SQLiteHistoryLogger.ExportToCSV(saveFileDialog.FileName);
                     SnackbarHost.Show("Saved Success.", $"File saved to: {saveFileDialog.FileName}", SnackbarType.Success);
                 }
                 catch (Exception ex)

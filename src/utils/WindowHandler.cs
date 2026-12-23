@@ -35,12 +35,32 @@ namespace LiveCaptionsTranslator.utils
             window.Top = bound.Top;
             window.Left = bound.Left;
 
-            // Restore the size only for a manually sized
+            // The overlay window fits its height to the text, but its width is chosen by the user.
+            if (window.SizeToContent is SizeToContent.Manual or SizeToContent.Height)
+                window.Width = Math.Max(bound.Width, window.MinWidth);
             if (window.SizeToContent == SizeToContent.Manual)
-            {
-                window.Width = bound.Width;
                 window.Height = bound.Height;
-            }
+        }
+
+        /// <summary>
+        /// Restores the window where it was, or at <paramref name="defaultBound"/> if that monitor is gone.
+        /// </summary>
+        public static void RestoreState(Window window, Setting? setting, Rect defaultBound)
+        {
+            Rect bound = LoadState(window, setting);
+            RestoreState(window, IsOnScreen(bound) ? bound : defaultBound);
+        }
+
+        // Not only on the primary monitor. (Found by birowsi)
+        private static bool IsOnScreen(Rect bound)
+        {
+            if (bound.IsEmpty)
+                return false;
+            var screens = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop,
+                SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
+            // Enough of the title bar must be visible to drag the window.
+            return bound.Left + 50 < screens.Right && bound.Right - 50 > screens.Left &&
+                   bound.Top + 20 < screens.Bottom && bound.Top >= screens.Top - 10;
         }
     }
 }

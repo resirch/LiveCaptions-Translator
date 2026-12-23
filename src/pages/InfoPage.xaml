@@ -12,14 +12,14 @@
     <Grid Margin="10">
         <StackPanel>
             <TextBlock TextAlignment="Left" TextWrapping="Wrap">
-                <Run Text="We welcome any form of contribution! You can provide suggestions or report bugs via GitHub issues, or contribute code directly by submitting Pull Requests." />
-                <Run Text="&#x0A;If this program is helpful to you, please consider giving us a star ✨!" />
+                <Run Text="This is a fork of LiveCaptions Translator that collects improvements of the translation and the usability from other forks. The README lists them with their authors." />
+                <Run Text="&#x0A;If this program is helpful to you, please consider giving the original project a star ✨!" />
             </TextBlock>
             <Separator Margin="0,5,0,5" />
             <TextBlock Margin="0,0,0,3">
                 <Run FontWeight="SemiBold" Text="Repository:" />
-                <Hyperlink NavigateUri="https://github.com/SakiRinn/LiveCaptions-Translator" RequestNavigate="Hyperlink_RequestNavigate">
-                    <Run Text="https://github.com/SakiRinn/LiveCaptions-Translator" />
+                <Hyperlink NavigateUri="https://github.com/resirch/LiveCaptions-Translator" RequestNavigate="Hyperlink_RequestNavigate">
+                    <Run Text="https://github.com/resirch/LiveCaptions-Translator" />
                 </Hyperlink>
             </TextBlock>
             <TextBlock Margin="0,0,0,3">
@@ -29,8 +29,8 @@
                 </Hyperlink>
             </TextBlock>
             <TextBlock Margin="0,0,0,3">
-                <Run FontWeight="SemiBold" Text="Maintainer:" />
-                <Hyperlink NavigateUri="https://github.com/SakiRinn" RequestNavigate="Hyperlink_RequestNavigate">
+                <Run FontWeight="SemiBold" Text="Original project:" />
+                <Hyperlink NavigateUri="https://github.com/SakiRinn/LiveCaptions-Translator" RequestNavigate="Hyperlink_RequestNavigate">
                     <Run Text="@SakiRinn" />
                 </Hyperlink>
                 <Run Text="(Author) and" />
@@ -40,7 +40,7 @@
             </TextBlock>
             <TextBlock>
                 <Run FontWeight="SemiBold" Text="Version:" />
-                <Hyperlink NavigateUri="https://github.com/SakiRinn/LiveCaptions-Translator/releases" RequestNavigate="Hyperlink_RequestNavigate">
+                <Hyperlink NavigateUri="https://github.com/resirch/LiveCaptions-Translator/releases" RequestNavigate="Hyperlink_RequestNavigate">
                     <Run x:Name="Version" Text="1.1.1.1" />
                 </Hyperlink>
             </TextBlock>

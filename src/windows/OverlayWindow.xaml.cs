@@ -9,6 +9,7 @@ using System.Windows.Threading;
 using Wpf.Ui.Controls;
 
 using LiveCaptionsTranslator.apis;
+using LiveCaptionsTranslator.models;
 using LiveCaptionsTranslator.Utils;
 using Button = Wpf.Ui.Controls.Button;
 using Color = System.Windows.Media.Color;
@@ -29,18 +30,7 @@ namespace LiveCaptionsTranslator
             {ColorEnum.Red, Brushes.Red},
             {ColorEnum.Black, Brushes.Black},
         };
-        private CaptionVisible onlyMode = CaptionVisible.Both;
-
-        public CaptionVisible OnlyMode
-        {
-            get => onlyMode;
-            set
-            {
-                onlyMode = value;
-                ResizeForOnlyMode();
-            }
-        }
-        public CaptionLocation SwitchMode { get; set; } = CaptionLocation.TranslationTop;
+        public bool IsClickThrough { get; private set; } = false;
 
         public OverlayWindow()
         {
@@ -66,6 +56,20 @@ namespace LiveCaptionsTranslator
 
             ApplyFontSize();
             ApplyBackgroundOpacity();
+            ApplyTextAlignment();
+            ApplySwitchMode();
+            ApplyOnlyMode();
+            if (Translator.Setting.OverlayWindow.OnlyMode != CaptionVisible.Both)
+                MinHeight -= StyleConsts.DELTA_OVERLAY_HEIGHT;
+
+            // Changed in the setting window.
+            PropertyChangedEventHandler onSettingChanged = (s, e) =>
+            {
+                if (e.PropertyName == nameof(OverlayWindowState.TextAlignment))
+                    ApplyTextAlignment();
+            };
+            Translator.Setting.OverlayWindow.PropertyChanged += onSettingChanged;
+            Closed += (s, e) => Translator.Setting.OverlayWindow.PropertyChanged -= onSettingChanged;
         }
 
         private void Border_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -147,12 +151,14 @@ namespace LiveCaptionsTranslator
 
         private void Window_MouseEnter(object sender, MouseEventArgs e)
         {
-            ControlPanel.Visibility = Visibility.Visible;
+            if (!IsClickThrough)
+                ControlPanel.Visibility = Visibility.Visible;
         }
 
         private void Window_MouseLeave(object sender, MouseEventArgs e)
         {
-            ControlPanel.Visibility = Visibility.Hidden;
+            if (!IsClickThrough)
+                ControlPanel.Visibility = Visibility.Hidden;
         }
 
         private void FontIncrease_Click(object sender, RoutedEventArgs e)
@@ -256,83 +262,81 @@ namespace LiveCaptionsTranslator
 
         private void OnlyModeButton_Click(object sender, RoutedEventArgs e)
         {
-            var button = sender as Button;
-            var symbolIcon = button?.Icon as SymbolIcon;
+            var lastMode = Translator.Setting.OverlayWindow.OnlyMode;
+            var mode = lastMode switch
+            {
+                CaptionVisible.Both => CaptionVisible.TranslationOnly,
+                CaptionVisible.TranslationOnly => CaptionVisible.SubtitleOnly,
+                _ => CaptionVisible.Both
+            };
+            Translator.Setting.OverlayWindow.OnlyMode = mode;
+            ApplyOnlyMode();
 
-            if (onlyMode == CaptionVisible.SubtitleOnly)
-            {
-                // (0) Subtitle + Translation
-                symbolIcon.Symbol = SymbolRegular.PanelBottom20;
-                OnlyMode = CaptionVisible.Both;
-            }
-            else if (onlyMode == CaptionVisible.Both)
-            {
-                // (1) Translation Only
-                symbolIcon.Symbol = SymbolRegular.PanelTopExpand20;
-                OnlyMode = CaptionVisible.TranslationOnly;
-            }
-            else
-            {
-                // (2) Subtitle Only
-                symbolIcon.Symbol = SymbolRegular.PanelTopContract20;
-                OnlyMode = CaptionVisible.SubtitleOnly;
-            }
+            // The lower edge of the window stays where it is.
+            int delta = (mode == CaptionVisible.Both ? 1 : 0) - (lastMode == CaptionVisible.Both ? 1 : 0);
+            MinHeight += delta * StyleConsts.DELTA_OVERLAY_HEIGHT;
+            Height += delta * StyleConsts.DELTA_OVERLAY_HEIGHT;
+            Top -= delta * StyleConsts.DELTA_OVERLAY_HEIGHT;
         }
 
         private void SwitchModeButton_Click(object sender, RoutedEventArgs e)
         {
-            if (SwitchMode == CaptionLocation.TranslationTop)
-            {
-                Grid.SetRow(TranslatedCaptionCard, 1);
-                Grid.SetRow(OriginalCaptionCard, 0);
-                SwitchMode = CaptionLocation.SubtitleTop;
-            }
-            else
-            {
-                Grid.SetRow(TranslatedCaptionCard, 0);
-                Grid.SetRow(OriginalCaptionCard, 1);
-                SwitchMode = CaptionLocation.TranslationTop;
-            }
+            Translator.Setting.OverlayWindow.SwitchMode =
+                Translator.Setting.OverlayWindow.SwitchMode == CaptionLocation.TranslationTop
+                    ? CaptionLocation.SubtitleTop
+                    : CaptionLocation.TranslationTop;
+            ApplySwitchMode();
         }
 
         private void ClickThrough_Click(object sender, RoutedEventArgs e)
         {
-            var hwnd = new WindowInteropHelper(this).Handle;
-            var extendedStyle = WindowsAPI.GetWindowLong(hwnd, WindowsAPI.GWL_EXSTYLE);
-            WindowsAPI.SetWindowLong(hwnd, WindowsAPI.GWL_EXSTYLE, extendedStyle | WindowsAPI.WS_EX_TRANSPARENT);
-            ControlPanel.Visibility = Visibility.Collapsed;
+            SetClickThrough(true);
         }
 
-        public void ResizeForOnlyMode()
+        public void SetClickThrough(bool enabled)
         {
-            if (onlyMode == CaptionVisible.TranslationOnly)
-            {
-                // (1) Translation Only
-                OriginalCaptionCard.Visibility = Visibility.Collapsed;
-                this.MinHeight -= StyleConsts.DELTA_OVERLAY_HEIGHT;
-                this.Height -= StyleConsts.DELTA_OVERLAY_HEIGHT;
-                this.Top += StyleConsts.DELTA_OVERLAY_HEIGHT;
-            }
-            if (onlyMode == CaptionVisible.SubtitleOnly)
-            {
-                // restore
-                OriginalCaptionCard.Visibility = Visibility.Visible;
-                this.Top -= StyleConsts.DELTA_OVERLAY_HEIGHT;
-                this.Height += StyleConsts.DELTA_OVERLAY_HEIGHT;
-                this.MinHeight += StyleConsts.DELTA_OVERLAY_HEIGHT;
+            IsClickThrough = enabled;
+            var hwnd = new WindowInteropHelper(this).Handle;
+            var extendedStyle = WindowsAPI.GetWindowLong(hwnd, WindowsAPI.GWL_EXSTYLE);
+            WindowsAPI.SetWindowLong(hwnd, WindowsAPI.GWL_EXSTYLE, enabled
+                ? extendedStyle | WindowsAPI.WS_EX_TRANSPARENT
+                : extendedStyle & ~WindowsAPI.WS_EX_TRANSPARENT);
+            ControlPanel.Visibility = enabled ? Visibility.Collapsed : Visibility.Hidden;
+        }
 
-                // (2) Subtitle Only
-                TranslatedCaptionCard.Visibility = Visibility.Collapsed;
-                this.MinHeight -= StyleConsts.DELTA_OVERLAY_HEIGHT;
-                this.Height -= StyleConsts.DELTA_OVERLAY_HEIGHT;
-            }
-            else if (onlyMode == CaptionVisible.Both)
+        private void ApplyOnlyMode()
+        {
+            var mode = Translator.Setting.OverlayWindow.OnlyMode;
+            TranslatedCaptionCard.Visibility =
+                mode == CaptionVisible.SubtitleOnly ? Visibility.Collapsed : Visibility.Visible;
+            OriginalCaptionCard.Visibility =
+                mode == CaptionVisible.TranslationOnly ? Visibility.Collapsed : Visibility.Visible;
+            if (OnlyModeButton.Icon is SymbolIcon icon)
+                icon.Symbol = mode switch
+                {
+                    CaptionVisible.TranslationOnly => SymbolRegular.PanelTopExpand20,
+                    CaptionVisible.SubtitleOnly => SymbolRegular.PanelTopContract20,
+                    _ => SymbolRegular.PanelBottom20
+                };
+        }
+
+        private void ApplySwitchMode()
+        {
+            bool isTranslationTop = Translator.Setting.OverlayWindow.SwitchMode == CaptionLocation.TranslationTop;
+            Grid.SetRow(TranslatedCaptionCard, isTranslationTop ? 0 : 1);
+            Grid.SetRow(OriginalCaptionCard, isTranslationTop ? 1 : 0);
+        }
+
+        private void ApplyTextAlignment()
+        {
+            var alignment = Translator.Setting.OverlayWindow.TextAlignment switch
             {
-                // restore
-                TranslatedCaptionCard.Visibility = Visibility.Visible;
-                this.Height += StyleConsts.DELTA_OVERLAY_HEIGHT;
-                this.MinHeight += StyleConsts.DELTA_OVERLAY_HEIGHT;
-            }
+                Utils.TextAlignment.Center => System.Windows.TextAlignment.Center,
+                Utils.TextAlignment.Right => System.Windows.TextAlignment.Right,
+                _ => System.Windows.TextAlignment.Left
+            };
+            TranslatedCaption.TextAlignment = alignment;
+            OriginalCaption.TextAlignment = alignment;
         }
 
         public void ApplyFontSize()

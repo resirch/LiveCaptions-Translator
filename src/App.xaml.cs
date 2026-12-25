@@ -25,6 +25,8 @@ namespace LiveCaptionsTranslator
                 LiveCaptionsHandler.RestoreLiveCaptions(window);
                 LiveCaptionsHandler.KillLiveCaptions(window);
             }
+            // A window may have been moved right before the end.
+            Translator.Setting?.Save();
         }
     }
 }

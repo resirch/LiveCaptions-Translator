@@ -245,6 +245,16 @@
                             Text="Settings" />
 
                         <StackPanel x:Name="AllSettings" Margin="5">
+                            <StackPanel.Resources>
+                                <Style BasedOn="{StaticResource {x:Type ui:ToggleSwitch}}" TargetType="ui:ToggleSwitch">
+                                    <Setter Property="Width" Value="80" />
+                                    <Setter Property="VerticalAlignment" Value="Center" />
+                                    <Setter Property="DockPanel.Dock" Value="Right" />
+                                    <Setter Property="OffContent" Value="Off" />
+                                    <Setter Property="OnContent" Value="On" />
+                                </Style>
+                            </StackPanel.Resources>
+
                             <StackPanel x:Name="TranslationSection" Margin="20">
                                 <ui:TextBlock
                                     Margin="10"
@@ -254,13 +264,7 @@
                                 <ui:Card Padding="15">
                                     <StackPanel>
                                         <DockPanel Margin="15,0,15,15">
-                                            <ui:ToggleSwitch
-                                                Width="80"
-                                                VerticalAlignment="Center"
-                                                DockPanel.Dock="Right"
-                                                IsChecked="{Binding StreamTranslation, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                OffContent="Off"
-                                                OnContent="On" />
+                                            <ui:ToggleSwitch IsChecked="{Binding StreamTranslation, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                             <StackPanel Margin="0,0,20,0" VerticalAlignment="Center">
                                                 <ui:TextBlock Text="Stream the answer" />
                                                 <ui:TextBlock
@@ -270,13 +274,7 @@
                                             </StackPanel>
                                         </DockPanel>
                                         <DockPanel Margin="15,0,15,15">
-                                            <ui:ToggleSwitch
-                                                Width="80"
-                                                VerticalAlignment="Center"
-                                                DockPanel.Dock="Right"
-                                                IsChecked="{Binding CompleteOnly, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                OffContent="Off"
-                                                OnContent="On" />
+                                            <ui:ToggleSwitch IsChecked="{Binding CompleteOnly, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                             <StackPanel Margin="0,0,20,0" VerticalAlignment="Center">
                                                 <ui:TextBlock Text="Only complete sentences" />
                                                 <ui:TextBlock
@@ -286,13 +284,7 @@
                                             </StackPanel>
                                         </DockPanel>
                                         <DockPanel Margin="15,0,15,15">
-                                            <ui:ToggleSwitch
-                                                Width="80"
-                                                VerticalAlignment="Center"
-                                                DockPanel.Dock="Right"
-                                                IsChecked="{Binding SplitLongSentences, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                OffContent="Off"
-                                                OnContent="On" />
+                                            <ui:ToggleSwitch IsChecked="{Binding SplitLongSentences, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                             <StackPanel Margin="0,0,20,0" VerticalAlignment="Center">
                                                 <ui:TextBlock Text="Split long sentences" />
                                                 <ui:TextBlock
@@ -302,13 +294,7 @@
                                             </StackPanel>
                                         </DockPanel>
                                         <DockPanel Margin="15,0,15,15">
-                                            <ui:ToggleSwitch
-                                                Width="80"
-                                                VerticalAlignment="Center"
-                                                DockPanel.Dock="Right"
-                                                IsChecked="{Binding RemoveFillers, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                OffContent="Off"
-                                                OnContent="On" />
+                                            <ui:ToggleSwitch IsChecked="{Binding RemoveFillers, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                             <StackPanel Margin="0,0,20,0" VerticalAlignment="Center">
                                                 <ui:TextBlock Text="Leave out fillers" />
                                                 <ui:TextBlock
@@ -318,13 +304,7 @@
                                             </StackPanel>
                                         </DockPanel>
                                         <DockPanel Margin="15,0,15,15">
-                                            <ui:ToggleSwitch
-                                                Width="80"
-                                                VerticalAlignment="Center"
-                                                DockPanel.Dock="Right"
-                                                IsChecked="{Binding FallbackToGoogle, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                OffContent="Off"
-                                                OnContent="On" />
+                                            <ui:ToggleSwitch IsChecked="{Binding FallbackToGoogle, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                             <StackPanel Margin="0,0,20,0" VerticalAlignment="Center">
                                                 <ui:TextBlock Text="Google as a fallback" />
                                                 <ui:TextBlock
@@ -391,31 +371,29 @@
                                     FontWeight="Medium"
                                     Text="Glossary" />
                                 <ui:Card Padding="15">
-                                    <StackPanel>
-                                        <StackPanel Margin="15,0,15,0" Orientation="Vertical">
-                                            <ui:TextBlock
-                                                Margin="2.5,0,0,5"
-                                                Text="Fixed translations for names and special terms, one per line. Only the terms that occur in a sentence are sent along with it."
-                                                TextWrapping="Wrap" />
-                                            <ui:TextBlock
-                                                Margin="2.5,0,0,8"
-                                                FontFamily="Consolas"
-                                                Text="term | other spelling = translation&#x0A;wrong translation =&gt; right translation&#x0A;# comment"
-                                                TextWrapping="Wrap" />
-                                            <ui:TextBox
-                                                x:Name="GlossaryTextBox"
-                                                MinHeight="100"
-                                                MaxHeight="300"
-                                                AcceptsReturn="True"
-                                                ClearButtonEnabled="False"
-                                                Text="{Binding Glossary, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                                TextWrapping="Wrap"
-                                                VerticalScrollBarVisibility="Auto" />
-                                            <ui:Button
-                                                Margin="0,10,0,0"
-                                                Click="AddStreamTermsButton_Click"
-                                                Content="Add Japanese → English streaming terms" />
-                                        </StackPanel>
+                                    <StackPanel Margin="15,0,15,0" Orientation="Vertical">
+                                        <ui:TextBlock
+                                            Margin="2.5,0,0,5"
+                                            Text="Fixed translations for names and special terms, one per line. Only the terms that occur in a sentence are sent along with it."
+                                            TextWrapping="Wrap" />
+                                        <ui:TextBlock
+                                            Margin="2.5,0,0,8"
+                                            FontFamily="Consolas"
+                                            Text="term | other spelling = translation&#x0A;wrong translation =&gt; right translation&#x0A;# comment"
+                                            TextWrapping="Wrap" />
+                                        <ui:TextBox
+                                            x:Name="GlossaryTextBox"
+                                            MinHeight="100"
+                                            MaxHeight="300"
+                                            AcceptsReturn="True"
+                                            ClearButtonEnabled="False"
+                                            Text="{Binding Glossary, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                            TextWrapping="Wrap"
+                                            VerticalScrollBarVisibility="Auto" />
+                                        <ui:Button
+                                            Margin="0,10,0,0"
+                                            Click="AddStreamTermsButton_Click"
+                                            Content="Add Japanese → English streaming terms" />
                                     </StackPanel>
                                 </ui:Card>
                             </StackPanel>
@@ -467,13 +445,7 @@
                                             </StackPanel>
                                         </DockPanel>
                                         <DockPanel Margin="15,0,15,15">
-                                            <ui:ToggleSwitch
-                                                Width="80"
-                                                VerticalAlignment="Center"
-                                                DockPanel.Dock="Right"
-                                                IsChecked="{Binding GlobalHotkeys, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                OffContent="Off"
-                                                OnContent="On" />
+                                            <ui:ToggleSwitch IsChecked="{Binding GlobalHotkeys, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                             <StackPanel Margin="0,0,20,0" VerticalAlignment="Center">
                                                 <ui:TextBlock Text="Global hotkeys" />
                                                 <ui:TextBlock
@@ -483,13 +455,7 @@
                                             </StackPanel>
                                         </DockPanel>
                                         <DockPanel Margin="15,0,15,0">
-                                            <ui:ToggleSwitch
-                                                Width="80"
-                                                VerticalAlignment="Center"
-                                                DockPanel.Dock="Right"
-                                                IsChecked="{Binding MinimizeToTray, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                OffContent="Off"
-                                                OnContent="On" />
+                                            <ui:ToggleSwitch IsChecked="{Binding MinimizeToTray, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                             <StackPanel Margin="0,0,20,0" VerticalAlignment="Center">
                                                 <ui:TextBlock Text="Minimize to tray" />
                                                 <ui:TextBlock

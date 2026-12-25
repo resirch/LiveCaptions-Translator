@@ -137,21 +137,6 @@ namespace LiveCaptionsTranslator
             RestoreFromTray();
         }
 
-        private void TrayShowMenuItem_Click(object sender, RoutedEventArgs e)
-        {
-            RestoreFromTray();
-        }
-
-        private void TrayOverlayMenuItem_Click(object sender, RoutedEventArgs e)
-        {
-            ShowOverlay(OverlayWindow == null);
-        }
-
-        private void TrayPauseMenuItem_Click(object sender, RoutedEventArgs e)
-        {
-            SetLogOnly(!Translator.LogOnlyFlag);
-        }
-
         private void TrayExitMenuItem_Click(object sender, RoutedEventArgs e)
         {
             Close();

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 
 namespace LiveCaptionsTranslator.utils
@@ -42,6 +43,8 @@ namespace LiveCaptionsTranslator.utils
 
         private readonly List<GlossaryTerm> terms = [];
         private readonly List<(string wrong, string right)> corrections = [];
+        // Building an expression takes far longer than using it, and every streamed word needs all of them.
+        private readonly ConcurrentDictionary<string, Regex> patterns = new();
 
         public Glossary(string? text)
         {
@@ -71,7 +74,7 @@ namespace LiveCaptionsTranslator.utils
 
         public IReadOnlyList<GlossaryTerm> FindTerms(string sentence)
         {
-            return terms.Where(term => term.Sources.Any(source => SourcePattern(source).IsMatch(sentence))).ToList();
+            return terms.Where(term => term.Sources.Any(source => WordPattern(source).IsMatch(sentence))).ToList();
         }
 
         /// <summary>
@@ -83,15 +86,14 @@ namespace LiveCaptionsTranslator.utils
                 .SelectMany(term => term.Sources.Select(source => (source, term.Translation)))
                 .OrderByDescending(pair => pair.source.Length);
             foreach (var (source, translation) in replacements)
-                sentence = SourcePattern(source).Replace(sentence, translation.Replace("$", "$$"));
+                sentence = WordPattern(source).Replace(sentence, translation.Replace("$", "$$"));
             return sentence;
         }
 
         public string CorrectTranslation(string translation)
         {
             foreach (var (wrong, right) in corrections)
-                translation = Regex.Replace(translation, WordPattern(wrong), right.Replace("$", "$$"),
-                    RegexOptions.IgnoreCase);
+                translation = WordPattern(wrong).Replace(translation, right.Replace("$", "$$"));
             return translation;
         }
 
@@ -106,10 +108,11 @@ namespace LiveCaptionsTranslator.utils
             return string.Join('\n', new[] { (text ?? string.Empty).TrimEnd() }.Concat(newLines)).Trim();
         }
 
-        private static Regex SourcePattern(string source) => new(WordPattern(source), RegexOptions.IgnoreCase);
+        private Regex WordPattern(string word) =>
+            patterns.GetOrAdd(word, static word => new Regex(BuildWordPattern(word), RegexOptions.IgnoreCase));
 
         // "art" must not match "start", but Japanese and Chinese have no spaces between words.
-        private static string WordPattern(string word)
+        private static string BuildWordPattern(string word)
         {
             string pattern = Regex.Escape(word);
             if (IsSpacedLetter(word[0]))

@@ -35,7 +35,8 @@ namespace LiveCaptionsTranslator.utils
                     TranslatedText TEXT,
                     TargetLanguage TEXT,
                     ApiUsed TEXT
-                );", GetConnection()))
+                );
+                CREATE INDEX IF NOT EXISTS HistoryByTime ON TranslationHistory (Timestamp);", GetConnection()))
             {
                 command.ExecuteNonQuery();
             }
@@ -91,10 +92,14 @@ namespace LiveCaptionsTranslator.utils
         {
             var history = new List<TranslationHistoryEntry>();
             int totalCount = 0;
-            using (var command = new SqliteCommand(@"
-                SELECT COUNT(*) 
+            // Without a search every entry would match, but all texts would be read to find that out.
+            string filter = string.IsNullOrEmpty(searchText)
+                ? string.Empty
+                : "WHERE SourceText LIKE @search OR TranslatedText LIKE @search";
+            using (var command = new SqliteCommand($@"
+                SELECT COUNT(*)
                 FROM TranslationHistory
-                WHERE SourceText LIKE @search OR TranslatedText LIKE @search", GetConnection()))
+                {filter}", GetConnection()))
 
             {
                 command.Parameters.AddWithValue("@search", $"%{searchText}%");
@@ -105,11 +110,11 @@ namespace LiveCaptionsTranslator.utils
             int maxPage = Math.Max(1, (int)Math.Ceiling(totalCount / (double)maxRow));
             int offset = Math.Max(0, (page - 1) * maxRow);
 
-            using (var command = new SqliteCommand(@"
+            using (var command = new SqliteCommand($@"
                 SELECT Timestamp, SourceText, TranslatedText, TargetLanguage, ApiUsed
                 FROM TranslationHistory
-                WHERE SourceText LIKE @search OR TranslatedText LIKE @search
-                ORDER BY Timestamp DESC
+                {filter}
+                ORDER BY Timestamp DESC, Id DESC
                 LIMIT @maxRow OFFSET @offset", GetConnection()))
 
             {

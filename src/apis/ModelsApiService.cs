@@ -9,7 +9,7 @@ namespace LiveCaptionsTranslator.apis
     /// </summary>
     public static class ModelsApiService
     {
-        private static readonly HttpClient client = new HttpClient()
+        private static readonly HttpClient client = new HttpClient(LocalConnection.CreateHandler())
         {
             Timeout = TimeSpan.FromSeconds(10)
         };

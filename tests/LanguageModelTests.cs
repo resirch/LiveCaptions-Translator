@@ -214,6 +214,29 @@ namespace LiveCaptionsTranslator.Tests
                 url => LLMClient.SendAsync(url, null, Request(), TimeSpan.FromSeconds(5), null, source.Token)));
         }
 
+        [Theory]
+        [InlineData("127.0.0.1")]
+        [InlineData("::1")]
+        public async Task Localhost_is_reached_at_once_whichever_address_the_server_listens_on(string address)
+        {
+            using var server = new TcpListener(IPAddress.Parse(address), 0);
+            server.Start();
+            _ = Task.Run(async () =>
+            {
+                using var connection = await server.AcceptTcpClientAsync();
+                var stream = connection.GetStream();
+                await stream.ReadAsync(new byte[4096]);
+                await stream.WriteAsync(
+                    "HTTP/1.1 200 OK\r\nContent-Length: 31\r\n\r\n{\"message\":{\"content\":\"Hello\"}}"u8.ToArray());
+                // Keep the connection open until the client has read the answer.
+                await stream.ReadAsync(new byte[4096]);
+            });
+            // Windows needs 2 seconds to notice that nobody listens on the other address.
+            var reply = await LLMClient.SendAsync($"http://localhost:{((IPEndPoint)server.LocalEndpoint).Port}/", null,
+                Request(), TimeSpan.FromSeconds(1.5), null, default);
+            Assert.Equal("Hello", reply.Text);
+        }
+
         [Fact]
         public async Task A_wrong_address_is_an_error()
         {

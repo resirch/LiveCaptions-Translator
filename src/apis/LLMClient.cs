@@ -19,7 +19,7 @@ namespace LiveCaptionsTranslator.apis
 
         private const int MAX_ERROR_LENGTH = 300;
 
-        private static readonly HttpClient client = new()
+        private static readonly HttpClient client = new(LocalConnection.CreateHandler())
         {
             // Every request has its own timeout.
             Timeout = Timeout.InfiniteTimeSpan

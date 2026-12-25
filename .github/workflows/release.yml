@@ -8,9 +8,13 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    name: Build LiveCaptionsTranslator
-    runs-on: windows-latest
+  # Formatting, tests and the build do not need each other, so they run at the same time.
+  format:
+    name: Check code formatting
+    # Formatting does not need Windows, and Linux starts and restores faster.
+    runs-on: ubuntu-latest
+    env:
+      EnableWindowsTargeting: true
     steps:
       - uses: actions/checkout@v7
 
@@ -21,8 +25,28 @@ jobs:
       - name: Check code formatting
         run: dotnet format LiveCaptionsTranslator.csproj --verify-no-changes
 
+  test:
+    name: Run tests
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "8.0.x"
+
       - name: Run tests
         run: dotnet test tests/LiveCaptionsTranslator.Tests.csproj
+
+  build:
+    name: Build LiveCaptionsTranslator
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "8.0.x"
 
       - name: Build
         shell: pwsh

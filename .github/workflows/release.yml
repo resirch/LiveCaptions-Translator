@@ -22,12 +22,6 @@ jobs:
         with:
           dotnet-version: "8.0.x"
 
-      # Downloading the packages takes longer than the build itself.
-      - uses: actions/cache@v6
-        with:
-          path: ~/.nuget/packages
-          key: nuget-${{ github.job }}-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
-
       - name: Check code formatting
         run: dotnet format LiveCaptionsTranslator.csproj --verify-no-changes
 

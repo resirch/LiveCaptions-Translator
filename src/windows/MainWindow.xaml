@@ -34,9 +34,9 @@
             Visibility="Collapsed">
             <tray:NotifyIcon.Menu>
                 <ContextMenu>
-                    <MenuItem Click="TrayShowMenuItem_Click" Header="Show window" />
-                    <MenuItem Click="TrayOverlayMenuItem_Click" Header="Overlay window on/off" />
-                    <MenuItem Click="TrayPauseMenuItem_Click" Header="Pause/resume translation" />
+                    <MenuItem Click="TrayIcon_LeftClick" Header="Show window" />
+                    <MenuItem Click="OverlayModeButton_Click" Header="Overlay window on/off" />
+                    <MenuItem Click="LogOnlyButton_Click" Header="Pause/resume translation" />
                     <Separator />
                     <MenuItem Click="TrayExitMenuItem_Click" Header="Exit" />
                 </ContextMenu>

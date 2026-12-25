@@ -10,6 +10,7 @@
     HorizontalAlignment="Left"
     VerticalAlignment="Top"
     JournalEntry.KeepAlive="False"
+    ScrollViewer.CanContentScroll="False"
     mc:Ignorable="d">
     <Grid Margin="15" VerticalAlignment="Top">
         <Grid.RowDefinitions>
@@ -128,6 +129,7 @@
             GridLinesVisibility="Horizontal"
             IsReadOnly="True"
             VirtualizingPanel.IsVirtualizing="True"
+            VirtualizingPanel.ScrollUnit="Pixel"
             VirtualizingPanel.VirtualizationMode="Recycling">
             <DataGrid.VerticalGridLinesBrush>
                 <LinearGradientBrush MappingMode="Absolute" EndPoint="0,3">

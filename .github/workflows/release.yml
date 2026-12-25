@@ -28,18 +28,15 @@ jobs:
   test:
     name: Run tests
     runs-on: windows-latest
+    env:
+      # The packages are thousands of small files, and the drive of the workspace is much faster than C:.
+      NUGET_PACKAGES: ${{ github.workspace }}\..\nuget
     steps:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "8.0.x"
-
-      # Downloading the packages takes longer than the build itself.
-      - uses: actions/cache@v6
-        with:
-          path: ~/.nuget/packages
-          key: nuget-${{ github.job }}-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
 
       - name: Run tests
         run: dotnet test tests/LiveCaptionsTranslator.Tests.csproj
@@ -47,18 +44,15 @@ jobs:
   build:
     name: Build LiveCaptionsTranslator
     runs-on: windows-latest
+    env:
+      # The packages are thousands of small files, and the drive of the workspace is much faster than C:.
+      NUGET_PACKAGES: ${{ github.workspace }}\..\nuget
     steps:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "8.0.x"
-
-      # Downloading the packages takes longer than the build itself.
-      - uses: actions/cache@v6
-        with:
-          path: ~/.nuget/packages
-          key: nuget-${{ github.job }}-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
 
       - name: Build
         shell: pwsh

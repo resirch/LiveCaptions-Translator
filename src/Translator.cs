@@ -196,7 +196,6 @@ namespace LiveCaptionsTranslator
                 {
                     if (Caption.DisplayTranslatedCaption != "[Paused]")
                     {
-                        Caption.TranslatedCaption = string.Empty;
                         Caption.DisplayTranslatedCaption = "[Paused]";
                         Caption.ShowOverlayTranslation("[Paused]", string.Empty);
                     }
@@ -206,7 +205,6 @@ namespace LiveCaptionsTranslator
                     var (text, notice) = (output.Result.Text, output.Result.Notice);
 
                     // Main page
-                    Caption.TranslatedCaption = text;
                     Caption.DisplayTranslatedCaption = (notice.Length > 0 ? notice + " " : string.Empty) +
                         TextUtil.ShortenDisplaySentence(text, TextUtil.VERYLONG_THRESHOLD);
                     // Overlay window

@@ -50,7 +50,7 @@ namespace LiveCaptionsTranslator.apis
         public static int MaxParallel => LOCAL_APIS.Contains(Translator.Setting.ApiName) ? 1 : 3;
         public static TimeSpan RequestTimeout => TimeSpan.FromSeconds(Translator.Setting.RequestTimeout);
 
-        private static readonly HttpClient client = new HttpClient()
+        private static readonly HttpClient client = new HttpClient(LocalConnection.CreateHandler())
         {
             // Every request has its own timeout, see `SendAsync`.
             Timeout = Timeout.InfiniteTimeSpan

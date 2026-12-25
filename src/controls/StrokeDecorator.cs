@@ -18,7 +18,8 @@ namespace LiveCaptionsTranslator
             nameof(StrokeThickness),
             typeof(double),
             typeof(StrokeDecorator),
-            new FrameworkPropertyMetadata(1.0, FrameworkPropertyMetadataOptions.AffectsRender));
+            new FrameworkPropertyMetadata(1.0,
+                FrameworkPropertyMetadataOptions.AffectsArrange | FrameworkPropertyMetadataOptions.AffectsRender));
 
         public Brush Stroke
         {
@@ -56,6 +57,9 @@ namespace LiveCaptionsTranslator
                 base.OnRender(drawingContext);
                 return;
             }
+            // Without a stroke the text block is shown itself, see `ArrangeOverride`.
+            if (StrokeThickness <= 0)
+                return;
 
             var pen = new Pen(Stroke, StrokeThickness)
             {
@@ -145,7 +149,8 @@ namespace LiveCaptionsTranslator
         {
             if (Child != null)
             {
-                Child.Opacity = 0;
+                // Turning the text into shapes takes many times longer than showing it, so only do that for a stroke.
+                Child.Opacity = StrokeThickness > 0 ? 0 : 1;
                 Child.Arrange(new Rect(arrangeSize));
             }
 

@@ -1,4 +1,5 @@
-﻿using System.Diagnostics;
+﻿using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
@@ -15,6 +16,7 @@ namespace LiveCaptionsTranslator
     {
         public const int MIN_HEIGHT = 300;
 
+        private readonly ObservableCollection<TranslationHistoryEntry> rows = [];
         private int currentPage = 1;
         private int searchPage = 1;
         private int maxPage = 1;
@@ -184,7 +186,8 @@ namespace LiveCaptionsTranslator
 
             await Dispatcher.InvokeAsync(() =>
             {
-                HistoryDataGrid.ItemsSource = history;
+                HistoryRows.Update(rows, history);
+                HistoryDataGrid.ItemsSource = rows;
                 PageNumber.Text = currentPage.ToString() + "/" + maxPage.ToString();
             });
         }

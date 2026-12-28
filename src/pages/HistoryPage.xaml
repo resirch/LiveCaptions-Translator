@@ -10,6 +10,7 @@
     HorizontalAlignment="Left"
     VerticalAlignment="Top"
     JournalEntry.KeepAlive="False"
+    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
     ScrollViewer.CanContentScroll="False"
     mc:Ignorable="d">
     <Grid Margin="15" VerticalAlignment="Top">

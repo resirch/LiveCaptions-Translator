@@ -1,3 +1,6 @@
+using System.Collections.ObjectModel;
+
+using LiveCaptionsTranslator.models;
 using LiveCaptionsTranslator.utils;
 
 namespace LiveCaptionsTranslator.Tests
@@ -129,6 +132,43 @@ namespace LiveCaptionsTranslator.Tests
         public void Only_notices_of_the_app_are_removed(string text, string expected)
         {
             Assert.Equal(expected, RegexPatterns.NoticePrefix().Replace(text, ""));
+        }
+    }
+
+    public class HistoryRowsTests
+    {
+        private static TranslationHistoryEntry Entry(string text) => new()
+        {
+            Timestamp = "2026-01-01 10:00",
+            TimestampFull = "2026-01-01 10:00:00",
+            SourceText = text,
+            TranslatedText = text,
+            TargetLanguage = "en-US",
+            ApiUsed = "Google"
+        };
+
+        [Theory]
+        [InlineData("", "cba", 0)]
+        [InlineData("cba", "cba", 3)]
+        // A new entry, which moves the oldest one to the next page.
+        [InlineData("cba", "dcb", 2)]
+        // A newer version of the last entry.
+        [InlineData("cba", "Cba", 2)]
+        [InlineData("cba", "edCba", 2)]
+        [InlineData("cba", "fed", 0)]
+        [InlineData("cba", "", 0)]
+        [InlineData("dcba", "da", 1)]
+        [InlineData("aaa", "aaaa", 3)]
+        [InlineData("cba", "abc", 1)]
+        public void Only_changed_rows_are_replaced(string before, string after, int kept)
+        {
+            var rows = new ObservableCollection<TranslationHistoryEntry>(before.Select(ch => Entry(ch.ToString())));
+            var old = rows.ToList();
+
+            HistoryRows.Update(rows, after.Select(ch => Entry(ch.ToString())).ToList());
+
+            Assert.Equal(after, string.Concat(rows.Select(row => row.SourceText)));
+            Assert.Equal(kept, rows.Count(old.Contains));
         }
     }
 }
